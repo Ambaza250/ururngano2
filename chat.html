@@ -11,16 +11,8 @@
       getAuth,
       createUserWithEmailAndPassword,
       signInWithEmailAndPassword,
-      onAuthStateChanged,
-      updateProfile
+      onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDy9ZCOQQIMnq6GOOnSS3Hk3IMSk06jTf4",
@@ -33,8 +25,6 @@
 
     const app = getApps()[0] || initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
-
     let currentUser = null;
     let currentUserProfile = null;
     let currentTarget = null;
@@ -42,6 +32,11 @@
     let isEnglish = document.body.dataset.lang === "en";
     const userCache = {};
     let groupsCache = [];
+    let groupInvitations = [];
+    let feedCache = [];
+    let activeFeedPost = null;
+    let activeReplyTo = null;
+    let activeFeedFilter = '';
     let messageCache = [];
     let replyTo = null;
     const blockedUsers = new Set(JSON.parse(localStorage.getItem("urungano-blocked-users") || "[]"));
@@ -91,6 +86,7 @@
     }
 
     function showSection(section) {
+      document.body.classList.toggle("chat-login-visible", section === "auth");
       document.getElementById("auth-section").style.display = section === "auth" ? "flex" : "none";
       document.getElementById("chat-section").style.display = section === "chat" ? "flex" : "none";
     }
@@ -164,44 +160,30 @@
     }
 
 
-    async function saveUserProfile(user, username = "") {
-      const finalUsername = username || user.displayName || user.email?.split("@")[0] || "User";
-      await setDoc(doc(db, "users", user.uid), {
-        uid: user.uid,
-        email: user.email || "",
-        username: finalUsername,
-        createdAt: serverTimestamp()
-      }, { merge: true });
-      currentUserProfile = { uid: user.uid, username: finalUsername };
-      userCache[user.uid] = currentUserProfile;
-    }
-
-    async function loadCurrentUserProfile(user) {
-      const snap = await getDoc(doc(db, "users", user.uid));
-      if (snap.exists()) {
-        currentUserProfile = snap.data();
-        userCache[user.uid] = currentUserProfile;
-      } else {
-        await saveUserProfile(user);
-      }
+    function localUsernameFallback(user){try{return localStorage.getItem(`urungano-username-${user.uid}`)||user.displayName||`User${user.uid.slice(-5)}`}catch{return user.displayName||`User${user.uid.slice(-5)}`}}
+    function applyCurrentProfile(profile){currentUserProfile=profile;userCache[profile.uid]=profile;const headerUsername=document.getElementById('site-username');if(headerUsername)headerUsername.textContent=profile.username;refreshFeedHeading()}
+    async function saveUserProfile(user) {
+      const response=await fetch('/api/chat/profile',{method:'POST',headers:{Authorization:`Bearer ${await user.getIdToken()}`}}),result=await response.json();
+      if(!response.ok)throw new Error(result.error||'Unable to prepare your username.');
+      const profile={uid:user.uid,username:result.username,mutedUntil:Number(result.mutedUntil)||0};
+      try{localStorage.setItem(`urungano-username-${user.uid}`,result.username)}catch{}
+      applyCurrentProfile(profile);return profile;
     }
 
     // ===================== AUTH =====================
     window.signUp = async () => {
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value.trim();
-      const username = document.getElementById("username").value.trim();
       const status = document.getElementById("status");
 
-      if (!username || !email || !password) {
+      if (!email || !password) {
         status.innerHTML = `<span style="color:red;">${t("Nyuza amakuru yose", "Please fill all fields")}</span>`;
         return;
       }
       status.textContent = t("Tegereza...", "Please wait...");
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
-        await updateProfile(cred.user, { displayName: username });
-        await saveUserProfile(cred.user, username);
+        await saveUserProfile(cred.user);
         status.innerHTML = `<span style="color:green;">${t("Iyandikishwa ryagenze neza!", "Sign up successful!")}</span>`;
       } catch (e) {
         status.innerHTML = `<span style="color:red;">${escapeHtml(e.message)}</span>`;
@@ -233,12 +215,16 @@
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Unable to load groups.");
         groupsCache = Array.isArray(result.groups) ? result.groups : [];
-        renderGroups();
+        groupInvitations = Array.isArray(result.invitations) ? result.invitations : [];
+        renderGroups();renderGroupNotifications();
       } catch (error) {
         list.innerHTML = `<p role="alert">${escapeHtml(error.message || t("Ntibyashobotse gupakira amatsinda.", "Could not load groups."))}</p>`;
       }
     }
 
+    function renderGroupNotifications(){const count=document.getElementById('site-chat-notification-count'),list=document.getElementById('site-chat-notifications-list');if(!count||!list)return;count.textContent=String(groupInvitations.length);count.hidden=!groupInvitations.length;list.innerHTML=groupInvitations.length?groupInvitations.map(g=>`<article class="notification-item"><strong>${escapeHtml(g.name||t('Ubusabe bw’itsinda','Group invitation'))}</strong><div><button type="button" data-notification-accept="${escapeHtml(g.id)}">${t('Emera','Accept')}</button><button type="button" data-notification-decline="${escapeHtml(g.id)}">${t('Anga','Decline')}</button></div></article>`).join(''):`<p class="notification-empty">${t('Nta busabe bushya bw’amatsinda.','No new group chat requests.')}</p>`;}
+    window.addEventListener('urungano-chat-notifications-open',loadGroups);
+    document.getElementById('site-chat-notifications-list')?.addEventListener('click',async e=>{const accept=e.target.closest('[data-notification-accept]'),decline=e.target.closest('[data-notification-decline]'),button=accept||decline;if(!button)return;const id=button.dataset.notificationAccept||button.dataset.notificationDecline;try{await api(`/api/chat/groups/${encodeURIComponent(id)}/invite-response`,{accept:!!accept});await loadGroups()}catch(x){alert(x.message)}});
     function getGroupIcon(group) {
       const name = (group.nameRw || group.nameEn || "").toLowerCase();
       if (name.includes("mental") || name.includes("ubuzima") || name.includes("psychologique")) return "🧠";
@@ -261,6 +247,7 @@
         div.onclick = () => openGroup(g);
         list.appendChild(div);
       });
+      groupInvitations.forEach(g=>{const row=document.createElement('div');row.className='border-t p-2';row.innerHTML=`<b>${escapeHtml(g.name||t('Ubusabe bw’itsinda','Group invitation'))}</b><div class="mt-2 flex gap-2"><button type="button" data-accept-group="${escapeHtml(g.id)}">${t('Emera','Accept')}</button><button type="button" data-decline-group="${escapeHtml(g.id)}">${t('Anga','Decline')}</button></div>`;list.appendChild(row)});
     }
 
     async function loadUsers() {
@@ -368,7 +355,8 @@
 function refreshHeader() {
       const title=document.getElementById("chat-header-title");
       const blockButton=document.getElementById("block-user-btn");
-      if (!currentTarget) { if(title)title.textContent=t("Hitamo itsinda cyangwa umuntu wo kuganiramo","Select a chat");if(blockButton)blockButton.hidden=true;return; }
+      if (!currentTarget) { if(title)title.textContent=t("Hitamo itsinda cyangwa umuntu wo kuganiramo","Select a chat");if(blockButton)blockButton.hidden=true;const leave=document.getElementById("leave-group-btn");if(leave)leave.hidden=true;return; }
+      const leave=document.getElementById('leave-group-btn');if(leave)leave.hidden=!(currentTarget.type==='group'&&currentTarget.data.custom);
       const rules=document.getElementById("group-rules");if(rules){rules.classList.toggle("hidden",currentTarget.type!=="group");rules.textContent=t("Wubaha abandi, irinde gusangiza amakuru bwite kandi wirinde amagambo akomeretsa.","Be kind, protect personal information, and avoid harmful content.");}
       if(blockButton){const isPrivate=currentTarget.type==="private",isBlocked=isPrivate&&blockedUsers.has(currentTarget.data.uid);blockButton.hidden=!isPrivate;blockButton.disabled=isBlocked;blockButton.textContent=isBlocked?t("Yafunzwe","Blocked"):t("Funga umuntu","Block user");}
       if (currentTarget.type === "group") {
@@ -527,14 +515,6 @@ function refreshHeader() {
       if(currentTarget.type==="private"&&blockedUsers.has(currentTarget.data.uid)){alert("You blocked this person on this device.");return;}
       if (/\b(kill myself|suicid|self[- ]?harm|end my life|hurt myself|want to die|kwiyahura|kwikomeretsa|ndifuza gupfa|kwiyambura ubuzima)\b/i.test(text)) { alert("You deserve immediate support. Call 114 (mental health), 3550 (support), or 112 (emergency). Choose Talk to a human to speak with a person."); if(confirm("Talk to a human on WhatsApp now?"))window.open('https://wa.me/250786561823','_blank','noopener'); }
 
-      const messageData = {
-        text,
-        senderId: currentUser.uid,
-        senderName: currentUserProfile?.username || "User",
-        createdAt: serverTimestamp(),
-        ...(replyTo ? { replyToId:replyTo.id, replyText:replyTo.text } : {})
-      };
-
       const type=currentTarget.type,chatId=type==="group"?currentTarget.data.id:[currentUser.uid,currentTarget.data.uid].sort().join("_");
       const privateKey=type==="private"?"urungano-disappearing-"+chatId:null;const ttl=privateKey?({"24h":86400000,"7d":604800000}[localStorage.getItem(privateKey)]||0):0;
       const anonymous=type==="group"&&localStorage.getItem("urungano-anonymous-"+chatId)==="1";
@@ -557,9 +537,16 @@ function refreshHeader() {
 
       // Translate static elements
       document.getElementById("groups-title").textContent = t("Amatsinda", "Groups");
-      document.getElementById("users-title").textContent = t("Abandi bakoresha", "Other Users");
+      document.getElementById("create-group-chat").textContent=t('Fungura ikiganiro cy’itsinda','Create group chat');document.getElementById("add-friend").textContent=t('Ongeraho inshuti','Add friend');document.getElementById("friend-username").placeholder=t('Andika izina nyaryo ry’ukoresha','Enter exact username');document.getElementById("people-search").placeholder=t('Shakisha abantu n’amatsinda','Search people and groups');refreshFeedHeading();
+      document.getElementById("users-title").textContent = t("Inshuti zawe", "Your friends");
       document.getElementById("send-btn").textContent = t("Ohereza", "Send");
-      document.getElementById("message-input").placeholder = t("Andika message hano...", "Type your message here...");
+      document.getElementById("message-input").placeholder = t("Andika ubutumwa hano...", "Type your message here...");
+      document.getElementById("chat-subtitle").textContent=t("Kuganira n’urungano","Chat with peers");
+      document.getElementById("email").placeholder=t("Imeri","Email");document.getElementById("password").placeholder=t("Ijambo ry’ibanga","Password");
+      document.getElementById("create-group-chat").textContent=t("Fungura ikiganiro cy’itsinda","Create group chat");
+      document.getElementById("add-friend").textContent=t("Ongeraho inshuti","Add friend");document.getElementById("friend-username").placeholder=t("Andika izina nyaryo ry’ukoresha","Enter exact username");
+      document.getElementById("people-search").placeholder=t("Shakisha abantu n’amatsinda","Search people and groups");
+      document.getElementById('group-chat-name-label').textContent=t('Izina ry’ikiganiro','Group chat name');document.getElementById('group-chat-invites-label').textContent=t('Amazina y’abatumirwa (atandukanye n’akitso)','Invite usernames (separate with commas)');document.getElementById('group-chat-invites').placeholder=t('Urugero: GentleMerry772, QuietForest612','Example: GentleMerry772, QuietForest612');document.getElementById('group-chat-create-submit').textContent=t('Ohereza ubutumire','Send invitations');document.getElementById('group-chat-cancel').textContent=t('Kureka','Cancel');
       document.querySelectorAll(".back-btn").forEach(el => el.textContent = t("← Ahabanza", "← Back"));
 
       // Translate the chat header (when no chat selected)
@@ -578,7 +565,8 @@ function refreshHeader() {
       }
 
       // Re-render groups to update their displayed names (nameRw / nameEn)
-      renderGroups();
+      renderGroups();renderGroupNotifications();
+      if(document.getElementById('social-feed').style.display!=='none')loadFeed();
 
       if (currentTarget) refreshHeader();
     }
@@ -597,25 +585,60 @@ function refreshHeader() {
       if (messageCache.length) renderMessages({ docs: messageCache.map(message => ({ id: message.id, data: () => message })) });
     });
 
+    async function api(path,body){const response=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:`Bearer ${await currentUser.getIdToken()}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
+    const FEED_CATEGORY_LABELS={talkabout:['Talkabout','Talkabout'], 'mental-health':['Ubuzima bwo mu mutwe','Mental health'],relationships:['Imibanire','Relationships'],'general-chat':['Ikiganiro rusange','General chat'],loneliness:['Irungu','Loneliness'],'ask-for-help':['Gusaba ubufasha','Ask for help'],srh:['Ubuzima bw’imyororokere','SRH'],other:['Ibindi','Other']};
+    function categoryLabel(id){const labels=FEED_CATEGORY_LABELS[id]||FEED_CATEGORY_LABELS.talkabout;return t(labels[0],labels[1]);}
+    function formatFeedTime(value){if(!value)return '';const date=new Date((value._seconds??value.seconds??0)*1000);if(Number.isNaN(date.getTime()))return '';const mins=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));return mins<1?t('Ubu','Just now'):mins<60?t('Hashize iminota '+mins,mins+' minutes ago'):mins<1440?t('Hashize amasaha '+Math.floor(mins/60),Math.floor(mins/60)+' hours ago'):date.toLocaleDateString(isEnglish?'en':'rw');}
+    function refreshFeedHeading(){const name=currentUserProfile?.username||'';document.getElementById('feed-greeting').textContent=name?t('Muraho '+name+', ni iki wifuza gusangiza abandi?','Hi '+name+", what's on your mind?"):t('Ni iki wifuza gusangiza abandi?','What’s on your mind?');document.getElementById('feed-title').textContent=t('Amakuru yawe','Your Feed');document.getElementById('feed-customize-label').textContent=t('Hindura amakuru (5)','Customize feed (5)');const filter=document.getElementById('feed-filter'),filterValue=filter.value;filter.innerHTML=`<option value="">${t('Ibyiciro byose','All topics')}</option>`+['talkabout','mental-health','relationships','general-chat','loneliness'].map(id=>`<option value="${id}">${categoryLabel(id)}</option>`).join('');filter.value=filterValue;activeFeedFilter=filterValue;document.querySelector('#create-post-btn span').textContent=t('Kora inyandiko','Create Post');document.getElementById('detail-back-label').textContent=t('Subira ku biganiro','Back to Community');document.getElementById('create-back-label').textContent=t('Subira inyuma','Go back');document.getElementById('create-post-heading').textContent=t('Andika Talkabout','Write a Talkabout');document.getElementById('post-title-label').textContent=t('Umutwe','Title');document.getElementById('post-title').placeholder=t('Andika umutwe w’inyandiko','Insert post title');document.getElementById('post-categories-label').textContent=t('Ibyiciro','Categories');document.getElementById('post-body-label').textContent=t('Ubutumwa bwawe','Your post');document.getElementById('post-body').placeholder=t('Andika ibitekerezo byawe hano','Write your thoughts here');document.getElementById('publish-post-button').textContent=t('Sohora inyandiko','Post message');document.getElementById('detail-replies-title').textContent=t('Ibisubizo','Replies');document.getElementById('detail-comment-label').textContent=t('Andika igitekerezo','Write a reply');document.getElementById('detail-comment-input').placeholder=t('Andika hano...','Write here...');document.getElementById('detail-comment-input').setAttribute('aria-label',t('Andika igitekerezo','Write a reply'));document.getElementById('post-body').setAttribute('aria-label',t('Andika ibitekerezo byawe hano','Write your thoughts here'));document.getElementById('detail-comment-submit').textContent=t('Ohereza','Post message');const category=document.getElementById('post-category'),selected=category.value;category.innerHTML=`<option value="">${t('Hitamo ibyiciro','Select your categories')}</option>`+Object.keys(FEED_CATEGORY_LABELS).map(id=>`<option value="${id}">${categoryLabel(id)}</option>`).join('');category.value=selected;document.querySelectorAll('[data-emoji-target]').forEach(b=>b.setAttribute('aria-label',t('Shyiramo emoji','Insert emoji')));updateCharCount('post-body','post-body-count');updateCharCount('detail-comment-input','detail-comment-count');if(activeFeedPost)renderPostDetail(activeFeedPost);}
+    function updateCharCount(inputId,countId){const input=document.getElementById(inputId),counter=document.getElementById(countId);if(input&&counter)counter.textContent=`${input.value.length}/3000`;}
+    function renderFeedCards(posts){const list=document.getElementById('feed-posts'),visible=activeFeedFilter?posts.filter(post=>(post.categories||[]).includes(activeFeedFilter)):posts;list.innerHTML=visible.map(post=>{const title=post.title||post.text?.split(/\s+/).slice(0,8).join(' ')||t('Inyandiko','Post'),preview=post.text||'',categories=(post.categories||[]).map(categoryLabel);return `<article class="feed-post-card" role="button" tabindex="0" data-open-post="${escapeHtml(post.id)}"><div class="feed-post-menu" aria-hidden="true">•••</div><span class="feed-category">${escapeHtml(categories[0]||categoryLabel('talkabout'))}</span><h3>${escapeHtml(title)}</h3><p class="feed-post-text">${escapeHtml(preview.length>420?preview.slice(0,420)+'…':preview)}</p><div class="feed-post-meta">${formatFeedTime(post.createdAt)}${categories.length?' · '+escapeHtml(categories.join(', ')):''}</div><div class="feed-post-footer"><strong><span class="mini-user-avatar">✿</span>${escapeHtml(post.authorName||'User')}</strong><span class="feed-comment-count"><i class="fa-solid fa-comment" aria-hidden="true"></i> ${post.comments?.length||0}</span></div></article>`}).join('')||`<p class="feed-empty">${posts.length&&activeFeedFilter?t('Nta nyandiko ziri muri iki cyiciro.','No posts in this category.'):t('Nta nyandiko zirashyirwaho. Tangira ikiganiro.','No posts yet. Start the conversation.')}</p>`;}
+    async function loadFeed(){try{const data=await api('/api/chat/feed');feedCache=data.posts||[];renderFeedCards(feedCache)}catch(e){document.getElementById('feed-posts').innerHTML=`<p class="feed-empty">${t('Ntibishobotse gufungura amakuru. Ongera ugerageze igihe internet izaba ihari.','Unable to load the feed right now. Please try again when you are online.')}</p>`}}
+    function showFeedSubview(id){document.getElementById('feed-home-view').hidden=id!=='feed-home-view';document.getElementById('post-detail-view').hidden=id!=='post-detail-view';document.getElementById('post-create-view').hidden=id!=='post-create-view';}
+    function renderPostDetail(post){activeFeedPost=post;document.getElementById('detail-title').textContent=post.title||post.text?.split(/\s+/).slice(0,8).join(' ')||t('Inyandiko','Post');document.getElementById('detail-byline').textContent=`${post.authorName||'User'} · ${(post.comments||[]).length} ${t('ibitekerezo','comments')} · ${t('Byashyizweho','Created')} ${formatFeedTime(post.createdAt)}`;document.getElementById('detail-categories').innerHTML=(post.categories||[]).map(id=>`<span>${escapeHtml(categoryLabel(id))}</span>`).join('');document.getElementById('detail-body').textContent=post.text||'';const comments=post.comments||[];document.getElementById('detail-no-comments').hidden=comments.length>0;document.getElementById('detail-no-comments').textContent=t('Nta butumwa burashyirwaho','No messages yet');document.getElementById('detail-comments').innerHTML=comments.map(c=>`<article class="detail-comment"><strong>${escapeHtml(c.authorName||'User')}</strong><p>${escapeHtml(c.text)}</p>${c.replyToId?`<small>${t('Igisubizo','Reply')}</small>`:''}<button type="button" data-detail-reply="${escapeHtml(c.id)}">${t('Subiza','Reply')}</button></article>`).join('');}
+    function openPost(postId){const post=feedCache.find(x=>x.id===postId);if(!post)return;activeReplyTo=null;renderPostDetail(post);showFeedSubview('post-detail-view');document.getElementById('social-feed').scrollTop=0;}
+    function showFeed(){document.body.classList.add('feed-active');setActiveChatNav('feed');document.getElementById('social-feed').style.display='block';showFeedSubview('feed-home-view');document.querySelector('.sidebar').style.display='none';document.querySelector('.chat-area').style.display='none';currentTarget=null;clearMessages();refreshFeedHeading();loadFeed()}
+    function showCreatePost(){showFeedSubview('post-create-view');document.getElementById('publish-post-form').reset();updateCharCount('post-body','post-body-count');document.getElementById('social-feed').scrollTop=0;document.getElementById('post-title').focus();}
+    function insertEmoji(inputId){const input=document.getElementById(inputId),emoji='🙂',start=input.selectionStart??input.value.length,end=input.selectionEnd??input.value.length;input.value=input.value.slice(0,start)+emoji+input.value.slice(end);input.focus();input.setSelectionRange(start+emoji.length,start+emoji.length);input.dispatchEvent(new Event('input',{bubbles:true}));}
+    async function publishPost(event){event.preventDefault();const title=document.getElementById('post-title').value.trim(),text=document.getElementById('post-body').value.trim(),category=document.getElementById('post-category').value;try{await api('/api/chat/feed/posts',{title,text,categories:category?[category]:[]});document.getElementById('publish-post-form').reset();showFeedSubview('feed-home-view');await loadFeed()}catch(e){alert(e.message)}}
+    async function publishDetailComment(event){event.preventDefault();if(!activeFeedPost)return;const input=document.getElementById('detail-comment-input'),text=input.value.trim();if(!text)return;try{await api(`/api/chat/feed/posts/${encodeURIComponent(activeFeedPost.id)}/comments`,{text,...(activeReplyTo?{replyToId:activeReplyTo}:{})});input.value='';activeReplyTo=null;updateCharCount('detail-comment-input','detail-comment-count');const fresh=await api('/api/chat/feed');feedCache=fresh.posts||[];activeFeedPost=feedCache.find(x=>x.id===activeFeedPost.id)||activeFeedPost;renderPostDetail(activeFeedPost)}catch(e){alert(e.message)}}
+    function showChatList(mode){document.body.classList.remove('feed-active');setActiveChatNav(mode);document.getElementById('social-feed').style.display='none';document.querySelector('.sidebar').style.display='block';document.querySelector('.chat-area').style.display='flex';document.getElementById('groups-list').style.display=mode==='groups'?'':'none';document.getElementById('groups-title').style.display=mode==='groups'?'':'none';document.getElementById('users-title').style.display=mode==='friends'?'':'none';document.getElementById('users-list').style.display=mode==='friends'?'':'none';document.getElementById('friend-username').parentElement.style.display=mode==='friends'?'flex':'none';document.getElementById('friend-status').style.display=mode==='friends'?'':'none';document.getElementById('create-group-chat').style.display=mode==='friends'?'':'none';document.getElementById('people-search').style.display='none';currentTarget=null;clearMessages();if(mode==='groups')loadGroups();else loadUsers();}
+    document.getElementById('create-post-btn').addEventListener('click',showCreatePost);
+    document.getElementById('feed-customize').addEventListener('click',()=>{const filter=document.getElementById('feed-filter');filter.hidden=!filter.hidden;if(!filter.hidden)filter.focus()});
+    document.getElementById('feed-filter').addEventListener('change',e=>{activeFeedFilter=e.target.value;renderFeedCards(feedCache)});
+    document.querySelectorAll('[data-feed-back]').forEach(button=>button.addEventListener('click',()=>{showFeedSubview('feed-home-view');activeFeedPost=null;activeReplyTo=null}));
+    document.getElementById('publish-post-form').addEventListener('submit',publishPost);
+    document.getElementById('detail-comment-form').addEventListener('submit',publishDetailComment);
+    document.getElementById('post-body').addEventListener('input',()=>updateCharCount('post-body','post-body-count'));
+    document.getElementById('detail-comment-input').addEventListener('input',()=>updateCharCount('detail-comment-input','detail-comment-count'));
+    document.querySelectorAll('[data-emoji-target]').forEach(button=>button.addEventListener('click',()=>insertEmoji(button.dataset.emojiTarget)));
+    document.getElementById('feed-posts').addEventListener('click',e=>{const card=e.target.closest('[data-open-post]');if(card)openPost(card.dataset.openPost)});
+    document.getElementById('feed-posts').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-open-post]')){e.preventDefault();openPost(e.target.dataset.openPost)}});
+    document.getElementById('detail-comments').addEventListener('click',e=>{const button=e.target.closest('[data-detail-reply]');if(!button)return;const input=document.getElementById('detail-comment-input');activeReplyTo=button.dataset.detailReply;input.value=`@${button.closest('.detail-comment').querySelector('strong').textContent} `+input.value;input.focus();updateCharCount('detail-comment-input','detail-comment-count')});
+    function setActiveChatNav(view){document.querySelectorAll('[data-chat-view]').forEach(button=>button.classList.toggle('is-active',button.dataset.chatView===view));}
+    window.addEventListener('urungano-chat-navigate',e=>{if(e.detail?.view==='feed')showFeed();else if(e.detail?.view==='groups')showChatList('groups');else if(e.detail?.view==='friends')showChatList('friends')});
+    document.getElementById('create-group-chat').onclick=()=>{const form=document.getElementById('create-group-chat-form');form.hidden=!form.hidden;document.getElementById('group-chat-status').textContent='';if(!form.hidden)document.getElementById('group-chat-name').focus()};
+    document.getElementById('group-chat-cancel').onclick=()=>{document.getElementById('create-group-chat-form').hidden=true;document.getElementById('create-group-chat-form').reset();document.getElementById('group-chat-status').textContent=''};
+    document.getElementById('create-group-chat-form').addEventListener('submit',async event=>{event.preventDefault();const name=document.getElementById('group-chat-name').value.trim(),raw=document.getElementById('group-chat-invites').value.trim(),status=document.getElementById('group-chat-status');try{await api('/api/chat/groups/create',{name,usernames:raw.split(',').map(x=>x.trim()).filter(Boolean)});status.textContent=t('Ubutumire bwoherejwe.','Invitations sent.');document.getElementById('create-group-chat-form').reset();await loadGroups()}catch(e){status.textContent=e.message}});
+    document.getElementById('groups-list').addEventListener('click',async e=>{const accept=e.target.closest('[data-accept-group]'),decline=e.target.closest('[data-decline-group]');if(!accept&&!decline)return;const id=(accept||decline).dataset.acceptGroup||(accept||decline).dataset.declineGroup;try{await api(`/api/chat/groups/${encodeURIComponent(id)}/invite-response`,{accept:!!accept});await loadGroups()}catch(x){alert(x.message)}});
+    document.getElementById('leave-group-btn').onclick=async()=>{if(currentTarget?.type!=='group'||!currentTarget.data.custom)return;if(!confirm(t('Ushaka kuva muri iki kiganiro cy’itsinda?','Leave this group chat?')))return;try{await api(`/api/chat/groups/${encodeURIComponent(currentTarget.data.id)}/leave`,{});currentTarget=null;clearMessages();await loadGroups()}catch(e){alert(e.message)}};
+    document.getElementById('add-friend').onclick=async()=>{const input=document.getElementById('friend-username'),status=document.getElementById('friend-status');try{await api('/api/chat/friends',{username:input.value.trim()});input.value='';status.textContent=t('Inshuti yongeweho.','Friend chat added.');await loadUsers()}catch(e){status.textContent=e.message}};
+
     // ===================== INIT =====================
-    onAuthStateChanged(auth, async (user) => {
+    onAuthStateChanged(auth, user => {
       if (user) {
-        currentUser = user;
-        await loadCurrentUserProfile(user);
+        currentUser=user;
         showSection("chat");
-        await loadGroups();
-        await loadUsers();
+        applyCurrentProfile({uid:user.uid,username:localUsernameFallback(user),mutedUntil:0});
         refreshLanguage();
-
-        // Apply WhatsApp-like mobile view on load.
-        handleResponsiveMobileMode();
-
-        // Keep view in sync if user rotates/resizes.
-        window.addEventListener("resize", handleResponsiveMobileMode);
+        showFeed();
+        saveUserProfile(user).catch(error=>console.warn('Username profile will refresh when online:',error.message));
+        loadGroups();
+        if(!window._chatGroupRefreshTimer)window._chatGroupRefreshTimer=window.setInterval(()=>{if(document.visibilityState==='visible')loadGroups()},30000);
       } else {
-        showSection("auth");
+        currentUser=null;currentUserProfile=null;showSection("auth");
       }
     });
+    window.addEventListener('online',()=>{if(!currentUser)return;saveUserProfile(currentUser).catch(()=>{});loadGroups();if(document.body.classList.contains('feed-active'))loadFeed()});
 
   </script>
 
@@ -888,6 +911,7 @@ function refreshHeader() {
         gap: 8px;
         flex-wrap: nowrap;
       }
+
       #message-input {
         min-width: 0; /* allow the input to shrink so the button fits */
         padding: 14px 16px;
@@ -902,7 +926,7 @@ function refreshHeader() {
     .message-actions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px;margin-top:8px}.message-actions button,.message-menu summary,.reaction-picker summary{border:0;border-radius:9px;padding:6px 9px;background:#e7f4f0;color:#174b45;font-size:12px;cursor:pointer;list-style:none}.message-menu summary::-webkit-details-marker,.reaction-picker summary::-webkit-details-marker{display:none}.message-menu-dropdown,.emoji-picker{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;padding:8px;border:1px solid #d7e7e2;border-radius:12px;background:#fff;box-shadow:0 8px 20px rgba(15,50,45,.12)}.message-menu-dropdown button,.emoji-picker button{background:#f0f8f5}.quick-reactions{display:flex;flex-wrap:wrap;gap:4px}.custom-reaction-row{display:flex;gap:5px;width:100%}.custom-reaction-row input{min-width:0;width:130px;border:1px solid #d5e3df;border-radius:8px;padding:6px}.reaction-counts{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.reaction-count{border:0;border-radius:999px;padding:3px 8px;background:#e7f4f0;color:#174b45}.reply-quote{display:block;margin-bottom:5px;padding:5px 8px;border-left:3px solid #0f766e;background:#f1f8f6}.header-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}.chat-header #block-user-btn{border:1px solid rgba(255,255,255,.65);border-radius:9px;padding:7px 10px;background:rgba(255,255,255,.16);color:#fff;font-size:13px;cursor:pointer}.chat-header #block-user-btn:disabled{opacity:.75;cursor:default}
     .chat-area{position:relative}.emoji-picker-popover{position:absolute;z-index:900;right:14px;bottom:76px;width:min(390px,calc(100% - 28px));padding:12px;border:1px solid #d7e7e2;border-radius:16px;background:#fff;color:#174b45;box-shadow:0 14px 40px rgba(15,50,45,.2)}.emoji-picker-popover[hidden]{display:none!important}.emoji-picker-top{display:flex;gap:8px;align-items:center}.emoji-picker-top input{min-width:0;flex:1;padding:9px;border:1px solid #d5e3df;border-radius:10px}.emoji-picker-top button,.emoji-picker-custom button{border:0;border-radius:9px;padding:8px 10px;background:#e7f4f0;color:#174b45}.emoji-picker-categories{display:flex;gap:5px;overflow-x:auto;padding:9px 0}.emoji-picker-categories button{flex:0 0 auto;border:0;border-radius:999px;padding:6px 9px;background:#f0f8f5;color:#174b45;font-size:12px}.emoji-picker-categories button.active{background:#087f76;color:#fff}.emoji-picker-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;max-height:230px;overflow:auto;padding:2px}.emoji-picker-grid button{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:1.3;padding:4px}.emoji-picker-grid button:hover{background:#e7f4f0}.emoji-picker-count{margin:4px 2px;color:#647b78;font-size:11px}.emoji-picker-custom{display:flex;gap:6px;border-top:1px solid #e4efec;padding-top:8px}.emoji-picker-custom input{min-width:0;flex:1;border:1px solid #d5e3df;border-radius:9px;padding:8px}
   </style>
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+    <link rel="stylesheet" href="urungano-design.css?v=20261125-5">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 <body>
@@ -912,24 +936,40 @@ function refreshHeader() {
       <div class="auth-card">
         <img src="urungano-logo.jpeg" alt="Logo" class="logo" style="margin-bottom:20px;">
         <h1>Urungano Chat</h1>
-        <p id="chat-subtitle">Kuganira mu bwiherezo</p>
+        <p id="chat-subtitle">Kuganira n’urungano</p>
 
-        <input id="username" type="text" placeholder="Username" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
-        <input id="email" type="email" placeholder="Email" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
-        <input id="password" type="password" placeholder="Password" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
+        <input id="email" type="email" placeholder="Imeri" data-placeholder-en="Email" data-placeholder-rw="Imeri" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
+        <input id="password" type="password" placeholder="Ijambo ry’ibanga" data-placeholder-en="Password" data-placeholder-rw="Ijambo ry’ibanga" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
 
-        <button onclick="signUp()" style="width:100%; padding:16px; margin:10px 0;">Iyandikishe</button>
-        <button onclick="logIn()" style="width:100%; padding:16px; background:#64748b; margin-top:8px;">Kwinjira</button>
+        <button onclick="signUp()" data-en="Register" data-rw="Iyandikishe" style="width:100%; padding:16px; margin:10px 0;">Iyandikishe</button>
+        <button onclick="logIn()" data-en="Log in" data-rw="Kwinjira" style="width:100%; padding:16px; background:#64748b; margin-top:8px;">Kwinjira</button>
 
         <div id="status" style="margin:15px 0; min-height:40px;"></div>
-        <button class="back-btn" onclick="window.location.href='index.html'" style="width:100%; padding:14px;">← Ahabanza</button>
+        <button class="back-btn" onclick="window.location.href='index.html'" data-en="← Home" data-rw="← Ahabanza" style="width:100%; padding:14px;">← Ahabanza</button>
       </div>
     </div>
 
     <!-- Chat Section -->
     <div id="chat-section">
-      <div class="sidebar">
-        <input id="people-search" type="search" placeholder="Search people and groups" aria-label="Search people and groups" style="width:100%;padding:10px;border-radius:10px;margin:10px 0"><h3 id="groups-title">Amatsinda</h3>
+      <section id="social-feed" class="social-feed-view" style="display:none">
+        <div id="feed-home-view">
+          <div class="feed-composer-card"><div class="feed-avatar" aria-hidden="true">●</div><div class="feed-composer-main"><h1 id="feed-greeting"></h1><button type="button" id="create-post-btn"><span>Create Post</span></button></div></div>
+          <div class="feed-section-heading"><h2 id="feed-title">Your Feed</h2><div class="feed-filter-wrap"><button type="button" id="feed-customize"><i class="fa-solid fa-filter" aria-hidden="true"></i><span id="feed-customize-label">Customize feed (5)</span></button><select id="feed-filter" hidden aria-label="Filter feed"><option value="">All topics</option><option value="talkabout">Talkabout</option><option value="mental-health">Mental health</option><option value="relationships">Relationships</option><option value="general-chat">General chat</option><option value="loneliness">Loneliness</option></select></div></div><div id="feed-posts" class="feed-post-list"></div>
+        </div>
+        <section id="post-detail-view" class="feed-subview" hidden><button type="button" class="feed-back-button" data-feed-back><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span id="detail-back-label">Back to Community</span></button><article class="feed-detail-card"><header class="feed-detail-header"><div class="feed-detail-avatar" aria-hidden="true">●</div><div><h1 id="detail-title"></h1><p id="detail-byline"></p><div id="detail-categories" class="feed-detail-categories"></div></div></header><div id="detail-body" class="feed-detail-body"></div><section class="feed-detail-replies"><h2 id="detail-replies-title"></h2><div id="detail-comments"></div><p id="detail-no-comments" hidden></p><form id="detail-comment-form"><label id="detail-comment-label" class="sr-only" for="detail-comment-input"></label><div class="comment-composer"><textarea id="detail-comment-input" maxlength="3000" required></textarea><button type="button" class="emoji-insert" data-emoji-target="detail-comment-input" aria-label="Insert emoji">☺</button></div><div class="comment-composer-footer"><span id="detail-comment-count">0/3000</span><button type="submit" id="detail-comment-submit"></button></div></form></section></article></section>
+        <section id="post-create-view" class="feed-subview" hidden><button type="button" class="feed-back-button" data-feed-back><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span id="create-back-label">Go back</span></button><form id="publish-post-form" class="create-post-card"><h1 id="create-post-heading"></h1><label class="create-post-field"><span id="post-title-label"></span><input id="post-title" maxlength="150" required></label><label class="create-post-field"><span id="post-categories-label"></span><select id="post-category" required><option value="talkabout">Talkabout</option><option value="mental-health">Mental health</option><option value="relationships">Relationships</option><option value="general-chat">General chat</option><option value="loneliness">Loneliness</option><option value="ask-for-help">Ask for help</option><option value="srh">SRH</option><option value="other">Other</option></select></label><label class="create-post-field"><span id="post-body-label"></span><div class="comment-composer create-post-body"><textarea id="post-body" maxlength="3000" required></textarea><button type="button" class="emoji-insert" data-emoji-target="post-body" aria-label="Insert emoji">☺</button></div></label><div class="create-post-footer"><span id="post-body-count">0/3000</span><button type="submit" id="publish-post-button"></button></div></form></section>
+      </section>
+      <div class="sidebar" style="display:none">
+        <div class="flex gap-2 mt-3"><input id="friend-username" placeholder="Exact username" data-placeholder-en="Enter exact username" data-placeholder-rw="Andika izina nyaryo ry’ukoresha" class="min-w-0 flex-1 rounded-lg border p-2"><button id="add-friend" type="button" class="rounded-lg bg-emerald-700 px-3 text-white" data-en="Add friend" data-rw="Ongeraho inshuti">Ongeraho inshuti</button></div>
+        <button type="button" id="create-group-chat" class="mt-2 w-full rounded-lg border px-3 py-2" data-en="Create group chat" data-rw="Fungura ikiganiro cy’itsinda">Fungura ikiganiro cy’itsinda</button>
+        <form id="create-group-chat-form" class="inline-group-form" hidden>
+          <label><span id="group-chat-name-label">Group chat name</span><input id="group-chat-name" maxlength="80" required></label>
+          <label><span id="group-chat-invites-label">Invite usernames (separate with commas)</span><textarea id="group-chat-invites" rows="3" required></textarea></label>
+          <div class="inline-group-form-actions"><button type="submit" id="group-chat-create-submit">Send invitations</button><button type="button" id="group-chat-cancel">Cancel</button></div>
+          <p id="group-chat-status" role="status" aria-live="polite"></p>
+        </form>
+        <p id="friend-status" class="text-sm mt-1"></p>
+        <input id="people-search" type="search" placeholder="Search people and groups" data-placeholder-en="Search people and groups" data-placeholder-rw="Shakisha abantu n’amatsinda" aria-label="Search people and groups" style="width:100%;padding:10px;border-radius:10px;margin:10px 0"><h3 id="groups-title">Amatsinda</h3>
         <div id="groups-list"></div>
 
         <h3 id="users-title" style="margin-top:25px;">Abandi bakoresha</h3>
@@ -938,7 +978,7 @@ function refreshHeader() {
       </div>
 
       <div class="chat-area">
-        <div class="chat-header" id="chat-header"><div class="header-title-row"><span id="chat-header-title">Hitamo itsinda cyangwa umuntu ushaka kuganiramo</span><button id="block-user-btn" type="button" hidden>Block user</button></div><p id="group-rules" class="hidden" style="font-size:12px;margin-top:4px">Be kind, protect personal information, and avoid harmful content.</p></div>
+        <div class="chat-header" id="chat-header"><div class="header-title-row"><span id="chat-header-title">Hitamo itsinda cyangwa umuntu ushaka kuganiramo</span><button id="block-user-btn" type="button" hidden>Block user</button><button id="leave-group-btn" type="button" hidden>Leave group</button></div><p id="group-rules" class="hidden" style="font-size:12px;margin-top:4px">Be kind, protect personal information, and avoid harmful content.</p></div>
         <div id="messages">
           <!-- Empty state (visible when no messages) -->
           <div class="empty-chat-state">
@@ -976,34 +1016,34 @@ function refreshHeader() {
   <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/service-worker.js").catch(()=>{});</script>
   <!-- Shared SRH footer -->
 <footer class="urungano-site-footer bg-slate-900 text-white py-12">
-    <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
-        <div>
+    <div class="urungano-footer-inner">
+        <div class="urungano-footer-column">
             <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
-            <div class="space-y-3 text-sm">
+            <div class="urungano-footer-links">
                 <a href="tel:114" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Mental Health: 114" data-rw="Ubuzima bwo mu Mutwe: 114">Ubuzima bwo mu Mutwe: 114</span></a>
                 <a href="tel:3029" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Isange One Stop Center: 3029" data-rw="Isange One Stop Center: 3029">Isange One Stop Center: 3029</span></a>
                 <a href="tel:112" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Police / Emergency: 112" data-rw="Polisi / Ibibazo byihutirwa: 112">Polisi / Ibibazo byihutirwa: 112</span></a>
             </div>
         </div>
-        <div>
+        <div class="urungano-footer-column">
             <h3 class="text-xl font-semibold mb-4" data-en="Quick Links" data-rw="Amabwiriza yihuse">Amabwiriza yihuse</h3>
-            <div class="flex flex-col space-y-3 text-sm">
+            <div class="urungano-footer-links">
                 <a href="/srh#ai-assistant" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-comment"></i> <span data-en="Talk to Urungano AI" data-rw="Vugana na Urungano AI">Vugana na Urungano AI</span></a>
                 <a href="/srh" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-leaf"></i> <span data-en="SRH Lessons" data-rw="Amasomo y'Imyororokere">Amasomo y'Imyororokere</span></a>
                 <a href="/mental-health" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-brain"></i> <span data-en="Mental Health" data-rw="Ubuzima bwo mu Mutwe">Ubuzima bwo mu Mutwe</span></a>
                 <a href="/about-us" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-info-circle"></i> <span data-en="About Urungano" data-rw="Ibitwerekeye Urungano">Ibitwerekeye Urungano</span></a>
             </div>
         </div>
-        <div class="text-sm opacity-75">
-            <div class="mt-4 space-y-2">
+        <div class="urungano-footer-contact">
+            <div class="urungano-footer-links">
                 <a href="tel:+250786561823" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Phone: +250786561823" data-rw="Telefoni: +250786561823">Telefoni: +250786561823</span></a>
                 <a href="mailto:cyubahirofrederic96@gmail.com" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-envelope"></i> <span data-en="Email: cyubahirofrederic96@gmail.com" data-rw="Imeri: cyubahirofrederic96@gmail.com">Imeri: cyubahirofrederic96@gmail.com</span></a>
             </div>
-            <p class="mt-6 text-xs">© 2026 Urungano Platform • Made with ❤️ for Rwanda</p>
+            <p class="urungano-footer-note">© 2026 Urungano Platform • Made with ❤️ for Rwanda</p>
         </div>
     </div>
 </footer>
-<script src="/site-shell.js?v=20261118-5"></script>
+<script src="/site-shell.js?v=20261125-5"></script>
   <script type="module" src="institution-tracker.js"></script>
   <script src="page-visitor-tracker.js"></script></body>
 </html>

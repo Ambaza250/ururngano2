@@ -29,6 +29,12 @@ const DEFAULT_MEDICINES = [
   { name:'Antibiotic eye drops', price:0, requiresPrescription:true }, { name:'Prescription skin cream', price:0, requiresPrescription:true }
 ];
 const chatSendWindows = new Map();
+const KIGALI = require('./data/kigali-addresses.json');
+const USERNAME_WORDS = ['Bright','Kind','Calm','Brave','Clever','Gentle','Happy','Merry','Quiet','Sunny','Wise','Bold','Fresh','Lucky','Noble','Swift','Warm','Young','Able','Blue','Green','Silver','Golden','River','Mountain','Star','Moon','Cloud','Forest','Ocean'];
+async function ensurePublicUsername(user) { const db=firebaseAdmin.firestore(),ref=db.collection('users').doc(user.uid); return db.runTransaction(async tx=>{const snap=await tx.get(ref),data=snap.data()||{};if(snap.exists&&data.usernameGenerated&&data.username)return data.username;let username;for(let i=0;i<30;i++){username=`${USERNAME_WORDS[crypto.randomInt(USERNAME_WORDS.length)]}${USERNAME_WORDS[crypto.randomInt(USERNAME_WORDS.length)]}${crypto.randomInt(10,1000)}`;const idx=db.collection('usernameIndex').doc(username.toLowerCase());const taken=await tx.get(idx);if(!taken.exists){tx.set(idx,{uid:user.uid});break}username=null}if(!username)throw new Error('Could not allocate a username. Please try again.');tx.set(ref,{uid:user.uid,email:user.email||'',username,usernameGenerated:true,createdAt:data.createdAt||firebaseAdmin.firestore.FieldValue.serverTimestamp()},{merge:true});return username;}); }
+async function userIsChatMember(db,chatId,uid){const ref=db.collection('chats').doc(chatId),snap=await ref.get();return snap.exists?(Array.isArray(snap.data().members)&&snap.data().members.includes(uid))||chatId.split('_').includes(uid):chatId.split('_').includes(uid);}
+async function userCanUseGroup(db,groupId,uid){const snap=await db.collection('groups').doc(groupId).get();return snap.exists&&(!snap.data().custom||snap.data().members?.includes(uid));}
+function validDeliveryAddress(a) { const cells=KIGALI[a?.district]?.[a?.sector]; return !!(cells && cells.includes(a?.cell) && String(a?.streetNumber||'').trim() && String(a?.houseNumber||'').trim()); }
 app.get('/api/pharmacy/medicines', async (_req, res) => {
   try { await ensureFirebaseAdminInit(); const snap = await firebaseAdmin.firestore().collection('medicines').get(); const saved = snap.docs.map(d => ({ id:d.id, ...d.data() })); const medicines = saved.length ? [...DEFAULT_MEDICINES.map(base=>saved.find(m=>m.name===base.name)||base), ...saved.filter(m=>!DEFAULT_MEDICINES.some(base=>base.name===m.name))].filter(m=>m.active!==false) : DEFAULT_MEDICINES; return res.json({ medicines }); }
   catch (e) { console.warn('Medicine catalog is using its built-in list:',e.message); return res.json({ medicines:DEFAULT_MEDICINES }); }
@@ -58,6 +64,8 @@ app.post('/api/pharmacy/orders', async (req, res) => {
   try {
     await ensureFirebaseAdminInit();
     const user = await verifyFirebaseUser(req);
+    const deliveryAddress = { district:sanitizeString(req.body?.deliveryAddress?.district,80), sector:sanitizeString(req.body?.deliveryAddress?.sector,80), cell:sanitizeString(req.body?.deliveryAddress?.cell,80), streetNumber:sanitizeString(req.body?.deliveryAddress?.streetNumber,80), houseNumber:sanitizeString(req.body?.deliveryAddress?.houseNumber,80) };
+    if (!validDeliveryAddress(deliveryAddress)) return res.status(400).json({ error:'Choose a valid Kigali district, sector, and cell, and enter street and house numbers.' });
     const lines = Array.isArray(req.body?.items) ? req.body.items : [{ drug:req.body?.drug, quantity:req.body?.quantity }];
     if (!lines.length || lines.length > 30) return res.status(400).json({ error:'Add between 1 and 30 medicines.' });
     const db = firebaseAdmin.firestore(); const catalogSnap = await db.collection('medicines').get();
@@ -69,7 +77,7 @@ app.post('/api/pharmacy/orders', async (req, res) => {
     if (!requiresPrescription && imageUrl && !/^https:\/\/res\.cloudinary\.com\//.test(imageUrl)) return res.status(400).json({ error: 'Invalid uploaded image.' });
     const total = items.reduce((sum,item) => sum + item.unitPrice * item.quantity, 0);
     const momoCode = `*182*8*1*34345*${total}#`;
-    const ref = await db.collection('pharmacyOrders').add({ userId:user.uid, items, drug:items.map(i=>i.drug).join(', '), quantity:items.reduce((sum,i)=>sum+i.quantity,0), total, requiresPrescription, ...(imageUrl ? { imageUrl } : {}), status:requiresPrescription?'pending':'approved', ...(!requiresPrescription?{momoCode}:{}), createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp() });
+    const ref = await db.collection('pharmacyOrders').add({ userId:user.uid, deliveryAddress, items, drug:items.map(i=>i.drug).join(', '), quantity:items.reduce((sum,i)=>sum+i.quantity,0), total, requiresPrescription, ...(imageUrl ? { imageUrl } : {}), status:requiresPrescription?'pending':'approved', ...(!requiresPrescription?{momoCode}:{}), createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp() });
     return res.json({ ok: true, id: ref.id });
   } catch (e) { return res.status(e.status || 500).json({ error: e.message || 'Unable to create order.' }); }
 });
@@ -128,13 +136,14 @@ app.post('/api/admin/pharmacy-orders/:id/status', async (req, res) => {
   try {
     await ensureFirebaseAdminInit();
     await verifyAdmin(req);
-    const allowed = ['approved', 'paid', 'rejected'];
+    const allowed = ['approved', 'paid', 'rejected', 'delivered'];
     const status = sanitizeString(req.body?.status, 20);
     if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid order status.' });
     const ref = firebaseAdmin.firestore().collection('pharmacyOrders').doc(sanitizeString(req.params.id, 150));
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: 'Order not found.' });
     if (status === 'paid' && snap.data().status !== 'payment_review') return res.status(409).json({ error: 'This order has no payment screenshot awaiting verification.' });
+    if (status === 'delivered' && snap.data().status !== 'paid') return res.status(409).json({ error: 'Only verified, not-yet-delivered orders can be confirmed.' });
     const updates = { status, updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp() };
     if (status === 'approved') updates.momoCode = `*182*8*1*34345*${Number(snap.data().total)||0}#`;
     await ref.update(updates);
@@ -142,27 +151,36 @@ app.post('/api/admin/pharmacy-orders/:id/status', async (req, res) => {
   } catch (e) { return res.status(e.status || 500).json({ error: e.message || 'Unable to update order.' }); }
 });
 
+app.get('/api/pharmacy/address-options', (_req,res)=>res.json({ districts:Object.keys(KIGALI), geography:KIGALI }));
+
 app.get('/api/chat/groups', async (req, res) => {
   try {
     await ensureFirebaseAdminInit();
-    await verifyFirebaseUser(req);
-    const snap = await firebaseAdmin.firestore().collection('groups').get();
-    const groups = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-    return res.json({ groups });
+    const user=await verifyFirebaseUser(req),snap=await firebaseAdmin.firestore().collection('groups').get();
+    const groups=snap.docs.map(doc=>({ ...doc.data(),id:doc.id })).filter(g=>!g.custom||g.members?.includes(user.uid));
+    const invitations=snap.docs.map(doc=>({ ...doc.data(),id:doc.id })).filter(g=>g.custom&&g.invites?.[user.uid]==='pending');
+    return res.json({ groups,invitations });
   } catch (e) { return res.status(e.status || 500).json({ error: e.message || 'Unable to load chat groups.' }); }
 });
+
+app.post('/api/chat/groups/create',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),name=sanitizeString(req.body?.name,80),names=Array.isArray(req.body?.usernames)?req.body.usernames.slice(0,30):[];if(!name||!names.length)return res.status(400).json({error:'Enter a group name and at least one username to invite.'});const db=firebaseAdmin.firestore(),ids=[];for(const value of names){const idx=await db.collection('usernameIndex').doc(sanitizeString(value,80).toLowerCase()).get();if(idx.exists&&idx.data().uid!==user.uid)ids.push(idx.data().uid)}const invites=Object.fromEntries([...new Set(ids)].map(id=>[id,'pending']));if(!Object.keys(invites).length)return res.status(400).json({error:'No matching usernames to invite.'});const username=await ensurePublicUsername(user),ref=await db.collection('groups').add({custom:true,name,nameEn:name,ownerId:user.uid,ownerName:username,members:[user.uid],invites,createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()});return res.json({ok:true,id:ref.id});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to create group chat.'});}});
+app.post('/api/chat/groups/:id/invite-response',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),accept=req.body?.accept===true,ref=firebaseAdmin.firestore().collection('groups').doc(sanitizeString(req.params.id,160)),snap=await ref.get();if(!snap.exists||snap.data().invites?.[user.uid]!=='pending')return res.status(404).json({error:'Group invitation not found.'});await ref.update({[`invites.${user.uid}`]:accept?'accepted':'declined',...(accept?{members:firebaseAdmin.firestore.FieldValue.arrayUnion(user.uid)}:{})});return res.json({ok:true});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to respond to invitation.'});}});
+app.post('/api/chat/groups/:id/leave',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),ref=firebaseAdmin.firestore().collection('groups').doc(sanitizeString(req.params.id,160)),snap=await ref.get();if(!snap.exists||!snap.data().custom||!snap.data().members?.includes(user.uid))return res.status(404).json({error:'Group chat not found.'});await ref.update({members:firebaseAdmin.firestore.FieldValue.arrayRemove(user.uid)});return res.json({ok:true});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to leave group chat.'});}});
+
+app.post('/api/chat/profile',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),username=await ensurePublicUsername(user),profile=await firebaseAdmin.firestore().collection('users').doc(user.uid).get();return res.json({username,mutedUntil:Number(profile.data()?.mutedUntil)||0});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to create your username.'});}});
+
+app.get('/api/chat/feed',async(req,res)=>{try{await ensureFirebaseAdminInit();await verifyFirebaseUser(req);const db=firebaseAdmin.firestore(),snap=await db.collection('feedPosts').orderBy('createdAt','desc').limit(100).get(),posts=[];for(const d of snap.docs){const c=await d.ref.collection('comments').orderBy('createdAt','asc').get();posts.push({id:d.id,...d.data(),comments:c.docs.map(x=>({id:x.id,...x.data()}))})}return res.json({posts});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to load posts.'});}});
+app.post('/api/chat/feed/posts',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),title=sanitizeString(req.body?.title,150),text=sanitizeString(req.body?.text,3000),categories=Array.isArray(req.body?.categories)?req.body.categories.map(x=>sanitizeString(x,40)).filter(x=>['talkabout','mental-health','relationships','general-chat','loneliness','ask-for-help','srh','other'].includes(x)).slice(0,5):[];if(!title||!text)return res.status(400).json({error:'Add a title and write your post.'});if(!categories.length)return res.status(400).json({error:'Choose at least one category.'});const db=firebaseAdmin.firestore(),username=await ensurePublicUsername(user),ref=await db.collection('feedPosts').add({title,text,categories,authorId:user.uid,authorName:username,createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()});return res.json({ok:true,id:ref.id});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to publish post.'});}});
+app.post('/api/chat/feed/posts/:id/comments',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),text=sanitizeString(req.body?.text,3000),replyToId=sanitizeString(req.body?.replyToId,160);if(!text)return res.status(400).json({error:'Write a comment first.'});const post=firebaseAdmin.firestore().collection('feedPosts').doc(sanitizeString(req.params.id,160));if(!(await post.get()).exists)return res.status(404).json({error:'Post not found.'});const username=await ensurePublicUsername(user),ref=await post.collection('comments').add({text,authorId:user.uid,authorName:username,...(replyToId?{replyToId}:{}),createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()});return res.json({ok:true,id:ref.id});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to add comment.'});}});
+
+app.post('/api/chat/friends',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),username=sanitizeString(req.body?.username,80).toLowerCase();const db=firebaseAdmin.firestore(),matches=await db.collection('usernameIndex').doc(username).get();if(!matches.exists||matches.data().uid===user.uid)return res.status(404).json({error:'Enter another user’s exact username.'});const other=matches.data().uid,chatId=[user.uid,other].sort().join('_');await db.collection('chats').doc(chatId).set({members:[user.uid,other],updatedAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()},{merge:true});return res.json({ok:true});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to add friend.'});}});
 
 app.get('/api/chat/users', async (req, res) => {
   try {
     await ensureFirebaseAdminInit();
     const user = await verifyFirebaseUser(req);
-    const snap = await firebaseAdmin.firestore().collection('users').get();
-    const users = snap.docs
-      .filter(doc => doc.id !== user.uid)
-      .map(doc => {
-        const data = doc.data() || {};
-        return { uid: doc.id, username: sanitizeString(data.username || data.displayName || 'User', 80) };
-      });
+    const db=firebaseAdmin.firestore(),snap=await db.collection('chats').where('members','array-contains',user.uid).get(),ids=new Set(snap.docs.flatMap(d=>(d.data().members||[]).filter(id=>id!==user.uid))),users=[];
+    for(const id of ids){const d=await db.collection('users').doc(id).get();if(d.exists)users.push({uid:id,username:sanitizeString(d.data().username||'User',80)});}
     return res.json({ users });
   } catch (e) { return res.status(e.status || 500).json({ error: e.message || 'Unable to load chat users.' }); }
 });
@@ -179,9 +197,10 @@ app.get('/api/chat/messages', async (req, res) => {
     if (type === 'group') {
       const group = await db.collection('groups').doc(chatId).get();
       if (!group.exists) return res.status(404).json({ error: 'Group not found.' });
+      if(group.data().custom&&!group.data().members?.includes(user.uid))return res.status(403).json({error:'You are not a member of this group chat.'});
       ref = group.ref.collection('messages');
     } else {
-      if (!chatId.split('_').includes(user.uid)) return res.status(403).json({ error: 'You are not a member of this conversation.' });
+      if (!(await userIsChatMember(db,chatId,user.uid))) return res.status(403).json({ error: 'You are not a member of this conversation.' });
       ref = db.collection('chats').doc(chatId).collection('messages');
     }
     const snap = await ref.orderBy('createdAt', 'asc').limitToLast(200).get();
@@ -206,9 +225,10 @@ app.post('/api/chat/reactions', async (req, res) => {
     if (type === 'group') {
       const group = await db.collection('groups').doc(chatId).get();
       if (!group.exists) return res.status(404).json({ error: 'Group not found.' });
+      if(group.data().custom&&!group.data().members?.includes(user.uid))return res.status(403).json({error:'You are not a member of this group chat.'});
       messageRef = group.ref.collection('messages').doc(messageId);
     } else {
-      if (!chatId.split('_').includes(user.uid)) return res.status(403).json({ error: 'You are not a member of this conversation.' });
+      if (!(await userIsChatMember(db,chatId,user.uid))) return res.status(403).json({ error: 'You are not a member of this conversation.' });
       messageRef = db.collection('chats').doc(chatId).collection('messages').doc(messageId);
     }
     const message = await messageRef.get();
@@ -219,10 +239,10 @@ app.post('/api/chat/reactions', async (req, res) => {
 });
 
 app.post('/api/chat/reports', async (req,res) => {
-  try { await ensureFirebaseAdminInit(); const user=await verifyFirebaseUser(req); const targetId=sanitizeString(req.body?.targetId,160), messageId=sanitizeString(req.body?.messageId,160), chatType=req.body?.chatType==='group'?'group':'private', chatId=sanitizeString(req.body?.chatId,160), reason=sanitizeString(req.body?.reason,300); if(!targetId||!messageId||!chatId) return res.status(400).json({error:'Message details are required.'}); if(chatType==='private'&&!chatId.split('_').includes(user.uid))return res.status(403).json({error:'You are not a member of this conversation.'}); const db=firebaseAdmin.firestore();const messageRef=chatType==='group'?db.collection('groups').doc(chatId).collection('messages').doc(messageId):db.collection('chats').doc(chatId).collection('messages').doc(messageId);const message=await messageRef.get();if(!message.exists)return res.status(404).json({error:'Message not found.'});const messageData=message.data();const ref=await db.collection('chatReports').add({reporterId:user.uid,targetId:messageData.senderId||targetId,messageId,chatType,chatId,messageText:sanitizeString(messageData.text,3000),reason,status:'open',createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()}); return res.json({ok:true,id:ref.id}); }
+  try { await ensureFirebaseAdminInit(); const user=await verifyFirebaseUser(req); const targetId=sanitizeString(req.body?.targetId,160), messageId=sanitizeString(req.body?.messageId,160), chatType=req.body?.chatType==='group'?'group':'private', chatId=sanitizeString(req.body?.chatId,160), reason=sanitizeString(req.body?.reason,300); if(!targetId||!messageId||!chatId) return res.status(400).json({error:'Message details are required.'}); const db=firebaseAdmin.firestore();if(chatType==='private'&&!(await userIsChatMember(db,chatId,user.uid)))return res.status(403).json({error:'You are not a member of this conversation.'});if(chatType==='group'&&!(await userCanUseGroup(db,chatId,user.uid)))return res.status(403).json({error:'You are not a member of this group chat.'});const messageRef=chatType==='group'?db.collection('groups').doc(chatId).collection('messages').doc(messageId):db.collection('chats').doc(chatId).collection('messages').doc(messageId);const message=await messageRef.get();if(!message.exists)return res.status(404).json({error:'Message not found.'});const messageData=message.data();const ref=await db.collection('chatReports').add({reporterId:user.uid,targetId:messageData.senderId||targetId,messageId,chatType,chatId,messageText:sanitizeString(messageData.text,3000),reason,status:'open',createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp()}); return res.json({ok:true,id:ref.id}); }
   catch(e){return res.status(e.status||500).json({error:e.message||'Unable to submit report.'});}
 });
-app.post('/api/chat/messages',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),type=req.body?.chatType==='group'?'group':'private',chatId=sanitizeString(req.body?.chatId,160),text=sanitizeString(req.body?.text,3000);if(!chatId||!text)return res.status(400).json({error:'A conversation and message are required.'});if(type==='private'&&!chatId.split('_').includes(user.uid))return res.status(403).json({error:'You are not a member of this conversation.'});const db=firebaseAdmin.firestore(),profile=await db.collection('users').doc(user.uid).get();if(type==='group'){const group=await db.collection('groups').doc(chatId).get();if(!group.exists)return res.status(404).json({error:'Group not found.'});}if(Number(profile.data()?.mutedUntil)>Date.now())return res.status(403).json({error:'Your account is temporarily muted.'});const now=Date.now(),times=(chatSendWindows.get(user.uid)||[]).filter(t=>now-t<60000);if(times.length>=12)return res.status(429).json({error:'Please wait before sending more messages.'});times.push(now);chatSendWindows.set(user.uid,times);const payload={text,senderId:user.uid,senderName:req.body?.senderName==='Anonymous'?'Anonymous':sanitizeString(profile.data()?.username||user.name||'User',80),createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp(),...(req.body?.replyToId?{replyToId:sanitizeString(req.body.replyToId,160),replyText:sanitizeString(req.body.replyText,3000)}:{}),...(Number.isFinite(Number(req.body?.expiresAt))?{expiresAt:Number(req.body.expiresAt)}:{})};const ref=type==='group'?db.collection('groups').doc(chatId).collection('messages'):db.collection('chats').doc(chatId).collection('messages');const saved=await ref.add(payload);return res.json({ok:true,id:saved.id});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to send message.'});}});
+app.post('/api/chat/messages',async(req,res)=>{try{await ensureFirebaseAdminInit();const user=await verifyFirebaseUser(req),type=req.body?.chatType==='group'?'group':'private',chatId=sanitizeString(req.body?.chatId,160),text=sanitizeString(req.body?.text,3000);if(!chatId||!text)return res.status(400).json({error:'A conversation and message are required.'});const db=firebaseAdmin.firestore();if(type==='private'&&!(await userIsChatMember(db,chatId,user.uid)))return res.status(403).json({error:'You are not a member of this conversation.'});if(type==='group'&&!(await userCanUseGroup(db,chatId,user.uid)))return res.status(403).json({error:'You are not a member of this group chat.'});const profile=await db.collection('users').doc(user.uid).get();if(Number(profile.data()?.mutedUntil)>Date.now())return res.status(403).json({error:'Your account is temporarily muted.'});const now=Date.now(),times=(chatSendWindows.get(user.uid)||[]).filter(t=>now-t<60000);if(times.length>=12)return res.status(429).json({error:'Please wait before sending more messages.'});times.push(now);chatSendWindows.set(user.uid,times);const payload={text,senderId:user.uid,senderName:req.body?.senderName==='Anonymous'?'Anonymous':sanitizeString(profile.data()?.username||user.name||'User',80),createdAt:firebaseAdmin.firestore.FieldValue.serverTimestamp(),...(req.body?.replyToId?{replyToId:sanitizeString(req.body.replyToId,160),replyText:sanitizeString(req.body.replyText,3000)}:{}),...(Number.isFinite(Number(req.body?.expiresAt))?{expiresAt:Number(req.body.expiresAt)}:{})};const ref=type==='group'?db.collection('groups').doc(chatId).collection('messages'):db.collection('chats').doc(chatId).collection('messages');const saved=await ref.add(payload);return res.json({ok:true,id:saved.id});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to send message.'});}});
 app.get('/api/admin/chat-reports', async(req,res)=>{try{await ensureFirebaseAdminInit();await verifyAdmin(req);const snap=await firebaseAdmin.firestore().collection('chatReports').orderBy('createdAt','desc').limit(200).get();const medicines=await firebaseAdmin.firestore().collection('medicines').get();return res.json({reports:snap.docs.map(d=>({id:d.id,...d.data()})),medicines:medicines.empty?DEFAULT_MEDICINES:[...DEFAULT_MEDICINES.map(base=>medicines.docs.map(d=>({id:d.id,...d.data()})).find(m=>m.name===base.name)||base),...medicines.docs.map(d=>({id:d.id,...d.data()})).filter(m=>!DEFAULT_MEDICINES.some(base=>base.name===m.name))].filter(m=>m.active!==false)});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to load reports.'});}});
 app.post('/api/admin/chat-mute/:uid',async(req,res)=>{try{await ensureFirebaseAdminInit();await verifyAdmin(req);const uid=sanitizeString(req.params.uid,160);await firebaseAdmin.firestore().collection('users').doc(uid).set({mutedUntil:Date.now()+Math.min(168,Math.max(1,Number(req.body?.hours)||24))*3600000},{merge:true});return res.json({ok:true});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to mute user.'});}});
 app.post('/api/admin/chat-delete-message',async(req,res)=>{try{await ensureFirebaseAdminInit();await verifyAdmin(req);const type=req.body?.chatType==='group'?'group':'private',chatId=sanitizeString(req.body?.chatId,160),messageId=sanitizeString(req.body?.messageId,160);if(!chatId||!messageId)return res.status(400).json({error:'Message details are required.'});const path=type==='group'?`groups/${chatId}/messages/${messageId}`:`chats/${chatId}/messages/${messageId}`;await firebaseAdmin.firestore().doc(path).delete();return res.json({ok:true});}catch(e){return res.status(e.status||500).json({error:e.message||'Unable to delete message.'});}});

@@ -1,15 +1,18 @@
 (function () {
   const langKey = 'urungano_language';
+  const chatPage = !!document.getElementById('chat-section') || /(?:^|\/)chat(?:\.html)?\/?$/i.test(location.pathname);
+  const chatNav = chatPage ? `<div class="urungano-chat-links" role="navigation" aria-label="Chat sections"><button type="button" data-chat-view="feed"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-en="Feed" data-rw="Amakuru">Amakuru</span></button><button type="button" data-chat-view="groups"><i class="fa-solid fa-people-group" aria-hidden="true"></i><span data-en="Groups" data-rw="Amatsinda">Amatsinda</span></button><button type="button" data-chat-view="friends"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span data-en="Friends" data-rw="Inshuti">Inshuti</span></button></div><div class="urungano-notifications-wrap"><button type="button" id="site-notifications-toggle" aria-expanded="false"><i class="fa-solid fa-bell" aria-hidden="true"></i><span data-en="Notifications" data-rw="Ubutumwa bushya">Ubutumwa bushya</span><b id="site-chat-notification-count" hidden>0</b></button><div id="site-chat-notifications" class="urungano-notifications-panel" hidden><h3 data-en="Group chat requests" data-rw="Ubusabe bwo kwinjira mu matsinda">Ubusabe bwo kwinjira mu matsinda</h3><div id="site-chat-notifications-list"></div></div></div>` : '';
   const header = `
     <header class="urungano-site-header">
       <nav class="urungano-nav" aria-label="Main navigation">
         <a class="urungano-brand" href="/urungano" aria-label="Urungano home"><img src="/urungano-logo.jpeg" alt=""><span>Urungano</span></a>
+        ${chatNav}
         <div class="urungano-header-controls">
           <div class="urungano-language" aria-label="Choose language">
             <button type="button" data-language="rw" id="site-lang-rw">RW</button>
             <button type="button" data-language="en" id="site-lang-en">EN</button>
           </div>
-          <a class="urungano-profile" id="site-account-link" href="/auth" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg></a>
+          <a class="urungano-profile" id="site-account-link" href="/auth" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg><span id="site-username" hidden></span></a>
           <button type="button" class="urungano-menu-toggle" id="site-menu-toggle" aria-label="Open menu" title="Open menu" aria-expanded="false" aria-controls="site-mobile-menu" style="display:inline-flex">☰</button>
         </div>
         <div class="urungano-mobile-menu" id="site-mobile-menu">
@@ -53,9 +56,16 @@
   }
 
   document.body.insertAdjacentHTML('afterbegin', header);
+  if (chatPage) {
+    if (document.getElementById('auth-section')) document.body.classList.add('chat-login-visible');
+    const chatLinks=document.querySelector('.urungano-chat-links');
+    const notifications=document.querySelector('.urungano-notifications-wrap');
+    if(chatLinks)chatLinks.style.display='none';
+    if(notifications)notifications.style.display='none';
+  }
   document.querySelectorAll('body > nav').forEach(nav => { if (!nav.classList.contains('urungano-nav')) nav.hidden = true; });
   document.querySelectorAll('body > header').forEach(existing => { if (!existing.classList.contains('urungano-site-header')) existing.hidden = true; });
-  document.body.insertAdjacentHTML('beforeend', shangaziWidget);
+  if (!chatPage) document.body.insertAdjacentHTML('beforeend', shangaziWidget);
   document.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => applyLanguage(button.dataset.language)));
   const toggle = document.getElementById('site-menu-toggle');
   import('https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js').then(async appMod => {
@@ -64,15 +74,24 @@
     let authGeneration = 0;
     authMod.onAuthStateChanged(authMod.getAuth(app), user => {
       const generation = ++authGeneration;
+      if(chatPage){
+        const chatLinks=document.querySelector('.urungano-chat-links');
+        const notifications=document.querySelector('.urungano-notifications-wrap');
+        if(chatLinks)chatLinks.style.display=user?'flex':'none';
+        if(notifications)notifications.style.display=user?'flex':'none';
+      }
       const account = document.getElementById('site-account-link');
-      account.href = user ? '/account' : '/auth'; account.title = user ? (window.siteText('Account','Konti')) : (window.siteText('Sign in','Injira'));
+      account.href = user ? '/account' : '/auth'; account.title = user ? (window.siteText('Profile','Umwirondoro')) : (window.siteText('Sign in','Injira'));
+      const profileName=document.getElementById('site-username');
+      if(profileName){profileName.hidden=!chatPage||!user;profileName.textContent=user?(user.displayName||user.email?.split('@')[0]||'Profile'):'';}
+      if(user&&chatPage){user.getIdToken().then(token=>fetch('/api/chat/profile',{method:'POST',headers:{Authorization:'Bearer '+token}})).then(r=>r.ok?r.json():null).then(d=>{if(d?.username&&profileName)profileName.textContent=d.username}).catch(()=>{});}
       const peersLink = document.querySelector('[data-site-auth-action="peers"]');
       const bookingLink = document.querySelector('[data-site-auth-action="therapist-booking"]');
       const therapistChatLink = document.querySelector('[data-site-auth-action="therapist-chat"]');
       peersLink.hidden = !user;
       bookingLink.hidden = true;
       therapistChatLink.hidden = true;
-      if (!user) return;
+      if (!user || chatPage) return;
 
       (async () => {
         let hasConfirmedBooking = false;
@@ -93,6 +112,9 @@
       })();
     });
   }).catch(() => {});
+  document.querySelectorAll('[data-chat-view]').forEach(button=>button.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('urungano-chat-navigate',{detail:{view:button.dataset.chatView}}))));
+  const notificationToggle=document.getElementById('site-notifications-toggle');
+  notificationToggle?.addEventListener('click',()=>{const panel=document.getElementById('site-chat-notifications'),open=panel.hidden;panel.hidden=!open;notificationToggle.setAttribute('aria-expanded',String(open));if(open)window.dispatchEvent(new CustomEvent('urungano-chat-notifications-open'));});
   toggle.addEventListener('click', () => {
     const menu = document.getElementById('site-mobile-menu');
     const open = menu.classList.toggle('open');

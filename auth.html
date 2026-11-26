@@ -76,7 +76,7 @@
 
       <div class="mt-6 grid gap-3">
         <div>
-          <label class="block text-sm font-semibold text-slate-700 mb-1" for="username" data-en="Username" data-rw="Izina ry' ukoresha">Izina ry' ukoresha</label>
+          <label class="block text-sm font-semibold text-slate-700 mb-1" for="username" data-en="Optional username (public name is generated)" data-rw="Izina si itegeko (hazaremwa irindi rigaragara)">Izina ntirisabwa</label>
           <input id="username" type="text" placeholder="Username" autocomplete="username" />
         </div>
 
@@ -270,7 +270,7 @@
       const username = document.getElementById('username').value.trim();
       const status = document.getElementById('status');
 
-      if (!username || !email || !password) {
+      if (!email || !password) {
         status.innerHTML = `<span class="text-red-600"><i class="fa-solid fa-circle-exclamation"></i> ${document.body.getAttribute('data-lang') === 'en' ? 'Please fill all fields' : 'Uzuza amakuru yose'}</span>`;
         return;
       }
@@ -280,12 +280,14 @@
       try {
         authFlowInProgress = true;
         const cred = await createUserWithEmailAndPassword(auth, email, password);
-        await updateProfile(cred.user, { displayName: username });
+        const usernameResponse = await fetch('/api/chat/profile', { method:'POST', headers:{ Authorization:'Bearer '+await cred.user.getIdToken() } });
+        const usernameData = await usernameResponse.json();
+        if (!usernameResponse.ok) throw new Error(usernameData.error || 'Unable to create your username.');
 
         await setDoc(doc(db, 'users', cred.user.uid), {
           uid: cred.user.uid,
           email: cred.user.email || '',
-          username: username,
+          username: usernameData.username,
           createdAt: serverTimestamp()
         }, { merge: true });
         await saveInstitutionChoice(cred.user);
@@ -316,6 +318,9 @@ setTimeout(() => {
       try {
         authFlowInProgress = true;
         const cred = await signInWithEmailAndPassword(auth, email, password);
+        const usernameResponse = await fetch('/api/chat/profile', { method:'POST', headers:{ Authorization:'Bearer '+await cred.user.getIdToken() } });
+        const usernameData = await usernameResponse.json();
+        if (!usernameResponse.ok) throw new Error(usernameData.error || 'Unable to create your username.');
         await saveInstitutionChoice(cred.user);
 
         status.innerHTML = `<span class="text-green-600"><i class="fa-solid fa-check"></i> ${document.body.getAttribute('data-lang') === 'en' ? 'Login successful!' : 'Kwinjira byagenze neza!'}</span>`;
