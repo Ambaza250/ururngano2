@@ -5,8 +5,7 @@
   <title>Institution Dashboard | Urungano</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="app-shell.css">
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+    <link rel="stylesheet" href="urungano-design.css?v=20261129-2">
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
   <header class="bg-white border-b border-slate-200"><div class="max-w-6xl mx-auto px-5 py-5 flex items-center justify-between"><a href="index.html" class="font-bold text-xl text-blue-600"><i class="fa-solid fa-heart-pulse mr-2"></i>Urungano</a><span class="text-sm text-slate-500">Institution dashboard</span></div></header>
@@ -22,8 +21,10 @@
     </section>
     <section id="dashboard-view" class="hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8"><div><p class="text-blue-600 font-semibold text-sm">INSTITUTION ANALYTICS</p><h1 id="institution-title" class="text-3xl font-bold">Dashboard</h1><p class="text-slate-500 mt-1">Anonymous, cumulative activity only.</p></div><div class="flex gap-2"><button id="refresh" class="px-4 py-2 rounded-xl border bg-white font-semibold"><i class="fa-solid fa-rotate mr-2"></i>Refresh</button><button id="sign-out" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold">Sign out</button></div></div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-7">
         <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Accounts choosing you</p><p id="accounts-count" class="text-3xl font-bold mt-2">0</p></article>
+        <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Accounts who paid for therapists</p><p id="paid-users-count" class="text-3xl font-bold mt-2">0</p></article>
+        <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Therapist bookings made</p><p id="bookings-made-count" class="text-3xl font-bold mt-2">0</p></article>
         <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Total visits</p><p id="visits-count" class="text-3xl font-bold mt-2">0</p></article>
         <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Quiz results</p><p id="quiz-count" class="text-3xl font-bold mt-2">0</p></article>
         <article class="bg-white rounded-2xl p-5 border border-slate-200"><p class="text-sm text-slate-500">Average quiz score</p><p id="average-score" class="text-3xl font-bold mt-2">—</p></article>
@@ -49,6 +50,8 @@
       const { institution } = await res.json(), stats = institution.stats || {}, quiz = stats.quiz || {};
       document.getElementById('institution-title').textContent = institution.name;
       document.getElementById('accounts-count').textContent = format(stats.accountsCount);
+      document.getElementById('paid-users-count').textContent = format(stats.paidUsers);
+      document.getElementById('bookings-made-count').textContent = format(stats.bookingsMade);
       document.getElementById('visits-count').textContent = format(stats.totalVisits);
       document.getElementById('quiz-count').textContent = format(quiz.totalResults);
       document.getElementById('average-score').textContent = quiz.totalResults ? (Number(quiz.totalScore || 0) / quiz.totalResults).toFixed(1) : '—';
@@ -62,7 +65,8 @@
     document.getElementById('refresh').onclick = loadDashboard; document.getElementById('sign-out').onclick = () => { localStorage.removeItem(sessionKey); showLogin(); };
     if (session()) showDashboard();
   </script>
-  <footer class="urungano-site-footer bg-slate-900 text-white py-12">
+<!-- Shared SRH footer -->
+<footer class="urungano-site-footer bg-slate-900 text-white py-12">
     <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
         <div>
             <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
@@ -90,5 +94,4 @@
         </div>
     </div>
 </footer>
-<script src="app-shell.js"></script>
-</body></html>
+<script src="/site-shell.js?v=20261130-3"></script></body></html>

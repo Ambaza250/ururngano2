@@ -18,6 +18,7 @@
           "*.txt",
           "*.xml",
           "*.json",
+          "data/**",
           "urungano-logo.jpeg",
           "lesson thumbnails/**",
           "voice notes/**"

@@ -66,13 +66,14 @@
             p { font-size: 16px; }
         }
     </style>
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+    <link rel="stylesheet" href="urungano-design.css?v=20261129-2">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 <body>
     <div class="loading">
         <div class="spinner"></div>
         <p>Welcome to Urungano...</p>
-        <p style="font-size: 15px; color: #64748b;">Turakuzana kuri auth.html</p>
+        <p style="font-size: 15px; color: #64748b;">Turakuzana kuri urungano.html</p>
     </div>
 
     <!-- Fallback link -->
@@ -80,6 +81,8 @@
         window.location.href = "auth.html";
     </script>
   <script type="module" src="institution-tracker.js"></script>
+  <script src="page-visitor-tracker.js"></script>
+<!-- Shared SRH footer -->
 <footer class="urungano-site-footer bg-slate-900 text-white py-12">
     <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
         <div>
@@ -108,5 +111,5 @@
         </div>
     </div>
 </footer>
-</body>
+<script src="/site-shell.js?v=20261130-3"></script></body>
 </html>

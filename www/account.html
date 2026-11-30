@@ -4,12 +4,22 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Manage account | Urungano</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="app-shell.css"><link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+  <link rel="stylesheet" href="urungano-design.css?v=20261129-2">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 <body class="bg-slate-50" data-lang="en">
-  <main class="max-w-xl mx-auto px-5 py-10">
-    <section class="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8">
-      <p class="text-sm font-semibold text-teal-700">Urungano</p>
+  <nav class="account-nav">
+    <a href="urungano.html" class="account-brand"><img src="urungano-logo.jpeg" alt=""><span>Urungano</span></a>
+    <div class="account-language" aria-label="Language">
+      <button type="button" id="btn-rw" onclick="switchLanguage('rw')">RW</button>
+      <button type="button" id="btn-en" class="active" onclick="switchLanguage('en')">EN</button>
+    </div>
+  </nav>
+  <main class="account-main">
+    <a class="account-back" href="urungano.html" data-en="← Back to home" data-rw="← Subira ahabanza">← Back to home</a>
+    <section class="account-card">
+      <div class="account-heading-icon" aria-hidden="true">👤</div>
+      <p class="account-eyebrow" data-en="Your profile" data-rw="Umwirondoro wawe">Your profile</p>
       <h1 class="text-2xl font-bold text-slate-900 mt-2" data-en="Manage account information" data-rw="Hindura amakuru ya konti">Manage account information</h1>
       <p id="account-email" class="text-sm text-slate-500 mt-2"></p>
       <form id="account-form" class="mt-7 space-y-5">
@@ -23,17 +33,31 @@
         <p id="account-status" role="status" class="text-sm min-h-5"></p>
         <button class="w-full rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold py-3" data-en="Save changes" data-rw="Bika impinduka">Save changes</button>
       </form>
+      <div class="mt-6 border-t pt-5"><h2 class="font-semibold">Your data</h2><p class="text-sm text-slate-600 mt-1">Download a copy of your profile, pharmacy orders, and private chats.</p><button id="export-data" type="button" class="mt-3 rounded-xl border px-4 py-2">Export my data</button><button id="delete-account" type="button" class="mt-3 ml-2 rounded-xl bg-red-700 px-4 py-2 text-white">Delete account and data</button></div>
+      <div class="mt-6 border-t pt-5"><button id="account-logout" type="button" class="rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700" data-en="Log out" data-rw="Sohoka">Log out</button></div>
     </section>
   </main>
+  <script>
+    function switchLanguage(lang) {
+      document.documentElement.lang = lang;
+      document.body.dataset.lang = lang;
+      document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.getAttribute(lang === 'en' ? 'data-en' : 'data-rw'); });
+      document.getElementById('btn-rw').classList.toggle('active', lang === 'rw');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+    }
+  </script>
   <script type="module">
     import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js';
-    import { getAuth, onAuthStateChanged, updateProfile, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
+    import { getAuth, onAuthStateChanged, updateProfile, updatePassword, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
     import { getFirestore, doc, setDoc } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js';
     const config = { apiKey:'AIzaSyDy9ZCOQQIMnq6GOOnSS3Hk3IMSk06jTf4', authDomain:'urungano-chat-50d62.firebaseapp.com', projectId:'urungano-chat-50d62', storageBucket:'urungano-chat-50d62.firebasestorage.app', messagingSenderId:'730372170670', appId:'1:730372170670:web:91300da03f18f488afde3f' };
     const app = getApps()[0] || initializeApp(config), auth = getAuth(app), db = getFirestore(app);
     const form = document.getElementById('account-form'), status = document.getElementById('account-status');
     let user;
     onAuthStateChanged(auth, current => { user = current; if (!current) return location.replace('auth.html'); document.getElementById('username').value = current.displayName || ''; document.getElementById('account-email').textContent = current.email || ''; });
+    document.getElementById('account-logout').addEventListener('click', async () => { await signOut(auth); location.replace('auth.html'); });
+    document.getElementById('export-data').addEventListener('click',async()=>{try{const r=await fetch('/api/account/export',{headers:{Authorization:'Bearer '+await user.getIdToken()}});const data=await r.json();if(!r.ok)throw Error(data.error);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='urungano-my-data.json';a.click();URL.revokeObjectURL(a.href)}catch(e){status.textContent=e.message}});
+    document.getElementById('delete-account').addEventListener('click',async()=>{if(!user||!confirm('Permanently delete your account and stored data? This cannot be undone.'))return;try{const r=await fetch('/api/account',{method:'DELETE',headers:{Authorization:'Bearer '+await user.getIdToken(true)}});const data=await r.json();if(!r.ok)throw Error(data.error);await auth.signOut();location.replace('auth.html')}catch(e){status.textContent=e.message}});
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (!user) return;
       const username = document.getElementById('username').value.trim(), currentPassword = document.getElementById('current-password').value, newPassword = document.getElementById('new-password').value;
@@ -51,7 +75,8 @@
       finally { submit.disabled = false; }
     });
   </script>
-  <footer class="urungano-site-footer bg-slate-900 text-white py-12">
+<!-- Shared SRH footer -->
+<footer class="urungano-site-footer bg-slate-900 text-white py-12">
     <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
         <div>
             <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
@@ -79,6 +104,5 @@
         </div>
     </div>
 </footer>
-<script src="app-shell.js"></script>
-</body>
+<script src="/site-shell.js?v=20261130-3"></script></body>
 </html>

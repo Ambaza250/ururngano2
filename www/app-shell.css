@@ -1,6 +1,12 @@
 :root { --app-bottom-nav-height: 76px; }
 html { scroll-padding-bottom: calc(var(--app-bottom-nav-height) + 20px); }
 body { padding-bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom) + 16px) !important; }
+body.app-auth { padding-bottom: 16px !important; }
+/* These floating helpers are intentionally omitted from the native app UI. */
+body #ai-avatar,
+body #whatsapp-shangazi,
+body .sign-language-widget,
+body .whatsapp-widget { display: none !important; }
 /* Keep legacy page titles readable when an app screen displays its hero. */
 body #welcome-title, body #about-title {
   color: #fff !important;
@@ -13,6 +19,8 @@ body footer h3 { color: #fff !important; }
   backdrop-filter: blur(14px); border-bottom: 1px solid #e2e8f0; display: flex;
   align-items: center; justify-content: space-between; padding: 0 16px;
 }
+.app-menu-toggle { width:38px; height:38px; padding:0; display:grid; place-items:center; border:0; border-radius:10px; background:#f1f5f9; color:#0f766e; cursor:pointer; }
+.app-menu-toggle svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
 .app-brand { display: inline-flex; align-items: center; gap: 9px; color: #2563eb; font-size: 1.125rem; font-weight: 800; text-decoration: none; }
 .app-brand img { width: 38px; height: 38px; object-fit: cover; border-radius: 12px; }
 .app-language { display: inline-flex; padding: 3px; border-radius: 999px; background: #f1f5f9; gap: 2px; }
@@ -27,6 +35,19 @@ body footer h3 { color: #fff !important; }
 .app-bottom-nav .nav-icon svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .app-bottom-nav a.is-active { color: #0f766e; }
 .app-bottom-nav a.is-active .nav-icon { background: #ccfbf1; }
+.app-drawer-backdrop { position:fixed; z-index:1090; inset:0; background:rgba(15,23,42,.42); opacity:0; pointer-events:none; transition:opacity .2s ease; }
+.app-drawer { position:fixed; z-index:1100; top:0; left:0; bottom:0; width:min(320px,86vw); padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 20px); overflow-y:auto; background:#fff; box-shadow:18px 0 45px rgba(15,23,42,.22); transform:translateX(-104%); transition:transform .24s ease; }
+.app-drawer.is-open { transform:translateX(0); }
+.app-drawer-backdrop.is-open { opacity:1; pointer-events:auto; }
+.app-drawer-head { display:flex; align-items:center; justify-content:space-between; padding-bottom:18px; border-bottom:1px solid #e2e8f0; }
+.app-drawer-title { color:#0f172a; font:800 1.1rem/1.2 system-ui,sans-serif; }
+.app-drawer-close { width:36px; height:36px; border:0; border-radius:10px; background:#f1f5f9; color:#475569; font:700 1.3rem/1 system-ui,sans-serif; cursor:pointer; }
+.app-drawer-links { display:grid; gap:6px; margin-top:18px; }
+.app-drawer-links a { display:flex; align-items:center; min-height:46px; padding:0 13px; border-radius:12px; color:#334155; font:700 14px/1.2 system-ui,sans-serif; text-decoration:none; }
+.app-drawer-links a:hover, .app-drawer-links a:focus-visible { background:#ecfdf5; color:#0f766e; outline:none; }
+.app-drawer-links hr { width:100%; margin:7px 0; border:0; border-top:1px solid #e2e8f0; }
+body.app-home .banner { display:none !important; }
+body.app-home .home-sections { padding-top:24px; }
 @media (min-width: 768px) { .app-header { padding-inline: max(28px, calc((100vw - 1100px) / 2)); } .app-bottom-nav { left: 50%; right: auto; width: min(560px, 100%); transform: translateX(-50%); border: 1px solid #e2e8f0; border-bottom: 0; border-radius: 20px 20px 0 0; } }
 
 /* Keep the sign-language control clear of the fixed mobile tab bar. */

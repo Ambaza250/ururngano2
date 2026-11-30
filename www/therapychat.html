@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="rw">
 <head>
-    <link rel="stylesheet" href="app-shell.css">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Urungano Therapy Chat</title>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
     import {
       getAuth,
       createUserWithEmailAndPassword,
@@ -33,7 +32,6 @@
       limit,
     } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 
-
     const firebaseConfig = {
       apiKey: "AIzaSyDy9ZCOQQIMnq6GOOnSS3Hk3IMSk06jTf4",
       authDomain: "urungano-chat-50d62.firebaseapp.com",
@@ -43,7 +41,7 @@
       appId: "1:730372170670:web:91300da03f18f488afde3f",
     };
 
-    const app = initializeApp(firebaseConfig);
+    const app = getApps()[0] || initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
 
@@ -54,10 +52,9 @@
     let isEnglish = false;
     const userCache = {};
 
-    // Role + therapist selection
     // userRole: 'user' | 'therapist'
     let userRole = null;
-    let therapistProfile = null; // therapist firestore doc when current user is therapist
+    let therapistProfile = null;
 
     function t(rw, en) {
       return isEnglish ? en : rw;
@@ -86,14 +83,14 @@
         },
         { merge: true }
       );
-      currentUserProfile = { uid: user.uid, username: finalUsername };
+      currentUserProfile = { uid: user.uid, username: finalUsername, email: user.email || "" };
       userCache[user.uid] = currentUserProfile;
     }
 
     async function loadCurrentUserProfile(user) {
       const snap = await getDoc(doc(db, "users", user.uid));
       if (snap.exists()) {
-        currentUserProfile = snap.data();
+        currentUserProfile = { uid: user.uid, ...(snap.data() || {}) };
         userCache[user.uid] = currentUserProfile;
       } else {
         await saveUserProfile(user);
@@ -101,41 +98,32 @@
     }
 
     async function loadTherapistProfileByUid(uid) {
+      if (!uid) return null;
       const snap = await getDoc(doc(db, "therapists", uid));
       if (!snap.exists()) return null;
-      const data = snap.data();
-      return data;
+      return { uid: snap.id, ...(snap.data() || {}) };
     }
 
     async function loadTherapistProfileByEmail(email) {
-      // therapists collection docs are keyed by uid, so we query by email field.
       const q = query(collection(db, "therapists"), where("email", "==", email), limit(1));
       const snap = await getDocs(q);
       if (snap.empty) return null;
       const docSnap = snap.docs[0];
-      return { ...(docSnap.data() || {}), uid: docSnap.id };
+      return { uid: docSnap.id, ...(docSnap.data() || {}) };
     }
 
     function setAuthModeUI(mode) {
-      // mode: 'user' | 'therapist'
-      // Hide/show username input: chat selection asks for therapist while logging in.
       const therapistPicker = document.getElementById("therapist-picker");
-      const therapistEmail = document.getElementById("therapist-email");
-      const therapistPickLabel = document.getElementById("therapist-pick-label");
+      if (!therapistPicker) return;
+      therapistPicker.style.display = mode === "therapist" ? "block" : "none";
+    }
+    window.setAuthModeUI = setAuthModeUI;
 
-      if (mode === "therapist") {
-        therapistPicker.style.display = "block";
-        therapistPickLabel.textContent = t("Hitamo umujyanama (therapist)", "Select your therapist");
-        therapistEmail.placeholder = t(
-          "Hitamo ukoresha: imeri y'umujyanama (email)",
-          "Enter therapist email"
-        );
-      } else {
-        therapistPicker.style.display = "none";
-      }
+    function getLoginMode() {
+      return document.getElementById("login-mode")?.value || "user";
     }
 
-    // ===================== AUTH (UI) =====================
+    // ===================== AUTH =====================
     window.signUp = async () => {
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value.trim();
@@ -158,235 +146,261 @@
     };
 
     window.logIn = async () => {
-      document.getElementById("status").innerHTML = `<span style="color:#64748b;">${escapeHtml(t("Tegereza...", "Please wait..."))}</span>`;
-
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value.trim();
       const status = document.getElementById("status");
 
       if (!email || !password) {
-        status.innerHTML = `<span style="color:red;">${t("Nyuza email n'ijambo ry'ibanga", "Enter email and password")}</span>`;
+        status.innerHTML = `<span style="color:red;">${t(
+          "Nyuza email n'ijambo ry'ibanga",
+          "Enter email and password"
+        )}</span>`;
         return;
       }
 
-      const mode = document.getElementById("login-mode").value; // user | therapist
+      const mode = getLoginMode();
+      if (mode === "therapist") {
+        const therapistEmailInput = (
+          document.getElementById("therapist-email")?.value || email
+        ).trim();
+        sessionStorage.setItem("therapychat_selected_therapist_email", therapistEmailInput);
+      } else {
+        sessionStorage.removeItem("therapychat_selected_therapist_email");
+      }
 
       status.textContent = t("Tegereza...", "Please wait...");
       try {
         await signInWithEmailAndPassword(auth, email, password);
-
-        // For therapist mode: ensure therapist picker email is provided, then store it in session
-        if (mode === "therapist") {
-          const therapistEmailInput = document.getElementById("therapist-email").value.trim();
-          if (!therapistEmailInput) {
-            status.innerHTML = `<span style="color:red;">${t(
-              "Andika imeri y'umujyanama ugomba guhitamo",
-              "Enter therapist email to select"
-            )}</span>`;
-            return;
-          }
-          sessionStorage.setItem("therapychat_selected_therapist_email", therapistEmailInput);
-        } else {
-          sessionStorage.removeItem("therapychat_selected_therapist_email");
-        }
-
-        status.innerHTML = `<span style="color:green;">${t("Kwinjira byagenze neza!", "Login successful!")}</span>`;
-        // Move to chat UI (onAuthStateChanged will also handle section switching)
-        showSection("chat");
+        status.innerHTML = `<span style="color:green;">${t(
+          "Kwinjira byagenze neza!",
+          "Login successful!"
+        )}</span>`;
       } catch (e) {
         status.innerHTML = `<span style="color:red;">${escapeHtml(e.message)}</span>`;
       }
     };
 
-    function getLoginMode() {
-      return document.getElementById("login-mode")?.value || "user";
-    }
-
-    // ===================== THERAPY CHAT RULES =====================
-    // 1) When a user logs in, they can see ONLY therapists.
-    // 2) When a therapist logs in, they can see ALL users who messaged them.
-
-    async function loadTherapistsForUserSidebar() {
-      const list = document.getElementById("users-list");
-      list.innerHTML = `<p>${t("Tegereza...", "Loading...")}</p>`;
-
-      list.innerHTML = "";
-
-      // USER MODE: only show the therapist that the user paid for.
-      // Latest booking is stored at: users/{uid}/bookings/{bookingId}
-      // and includes: therapistUid + therapistName.
-      const bookingRef = collection(db, "users", currentUser?.uid, "bookings");
-
-      let latest = null;
+    // ===================== BOOKINGS HELPERS =====================
+    async function getLatestBookingForUser(uid) {
+      if (!uid) return null;
+      const bookingRef = collection(db, "users", uid, "bookings");
       try {
-        // Prefer orderBy if createdAt exists.
         const q = query(bookingRef, orderBy("createdAt", "desc"), limit(1));
         const snap = await getDocs(q);
-        if (!snap.empty) {
-          latest = { id: snap.docs[0].id, ...(snap.docs[0].data() || {}) };
-        }
+        if (!snap.empty) return { id: snap.docs[0].id, ...(snap.docs[0].data() || {}) };
       } catch (e) {
-        // Fallback: grab a few and pick latest by createdAt when present.
+        console.warn("orderBy bookings failed, fallback", e);
         try {
-          const snap = await getDocs(query(bookingRef, limit(10)));
+          const snap = await getDocs(query(bookingRef, limit(20)));
           let best = null;
-          let bestMs = null;
+          let bestMs = -1;
           snap.forEach((docSnap) => {
             const d = docSnap.data() || {};
             const raw = d.createdAt;
-            let ms = null;
+            let ms = 0;
             if (raw) {
               ms = raw.toMillis ? raw.toMillis() : new Date(raw).getTime();
-              if (!Number.isFinite(ms)) ms = null;
+              if (!Number.isFinite(ms)) ms = 0;
             }
-            if (!best) {
-              best = { id: docSnap.id, ...d };
-              bestMs = ms;
-            } else if (ms !== null && bestMs !== null) {
-              if (ms > bestMs) {
-                best = { id: docSnap.id, ...d };
-                bestMs = ms;
-              }
-            } else if (bestMs === null && ms !== null) {
+            if (!best || ms > bestMs) {
               best = { id: docSnap.id, ...d };
               bestMs = ms;
             }
           });
-          latest = best;
+          return best;
         } catch (e2) {
           console.error(e2);
+          return null;
         }
       }
-
-      const latestStatus = latest?.status;
-      const payment = latest?.payment || {};
-      const paid = (latestStatus === "confirmed") || (payment?.confirmed === true);
-
-      if (!latest || !paid || !latest?.therapistUid) {
-        const hint = document.createElement("div");
-        hint.style.color = "#64748b";
-        hint.style.marginTop = "10px";
-        hint.textContent = isEnglish
-          ? "You need to book a therapist first to start therapy chat."
-          : "Ugomba kubanza gutegura umujyanama kugira ngo utangire ikiganiro (therapy chat).";
-        list.appendChild(hint);
-        return;
-      }
-
-      const therapist = {
-        uid: latest.therapistUid,
-        username: latest.therapistName || latest.therapistUid,
-      };
-
-      // Cache therapist name so header + message rendering works.
-      userCache[therapist.uid] = { uid: therapist.uid, username: therapist.username };
-
-      const div = document.createElement("div");
-      div.className = "user-item sidebar-item";
-      div.dataset.type = "therapist";
-      div.dataset.id = therapist.uid;
-      div.innerHTML = `<strong>${escapeHtml(therapist.username || "Therapist")}</strong>`;
-      div.onclick = () => openPrivateChat(therapist);
-      list.appendChild(div);
+      return null;
     }
 
+    function isBookingPaid(booking) {
+      if (!booking) return false;
+      const payment = booking.payment || {};
+      return (
+        booking.status === "confirmed" ||
+        payment.confirmed === true ||
+        booking.status === "pending"
+      );
+    }
+
+    function showSidebarMessage(list, text) {
+      list.innerHTML = "";
+      const hint = document.createElement("div");
+      hint.style.color = "#64748b";
+      hint.style.marginTop = "10px";
+      hint.style.fontSize = "14px";
+      hint.style.lineHeight = "1.4";
+      hint.textContent = text;
+      list.appendChild(hint);
+    }
+
+    // ===================== SIDEBARS =====================
+    async function loadTherapistsForUserSidebar() {
+      const list = document.getElementById("users-list");
+      if (!list) return;
+      list.innerHTML = `<p>${t("Tegereza...", "Loading...")}</p>`;
+
+      try {
+        const latest = await getLatestBookingForUser(currentUser?.uid);
+
+        if (!latest || !latest.therapistUid) {
+          showSidebarMessage(
+            list,
+            isEnglish
+              ? "No booking found. Book a therapist first, then reopen this page."
+              : "Nta booking yabonetse. Tegura umujyanama ubanze, hanyuma fungura iyi paji."
+          );
+          return;
+        }
+
+        if (!isBookingPaid(latest)) {
+          showSidebarMessage(
+            list,
+            isEnglish
+              ? "Your booking is not confirmed yet."
+              : "Booking yawe ntiyemejwe."
+          );
+          return;
+        }
+
+        let displayName = latest.therapistName || latest.therapistUid;
+        try {
+          const prof = await loadTherapistProfileByUid(latest.therapistUid);
+          if (prof?.username) displayName = prof.username;
+          else if (prof?.email) displayName = prof.email;
+        } catch (_) {}
+
+        const therapist = { uid: latest.therapistUid, username: displayName };
+        userCache[therapist.uid] = { uid: therapist.uid, username: therapist.username };
+
+        list.innerHTML = "";
+        const div = document.createElement("div");
+        div.className = "user-item sidebar-item";
+        div.dataset.type = "therapist";
+        div.dataset.id = therapist.uid;
+        div.innerHTML = `<strong>${escapeHtml(therapist.username || "Therapist")}</strong>`;
+        div.onclick = () => openPrivateChat(therapist);
+        list.appendChild(div);
+      } catch (e) {
+        console.error(e);
+        showSidebarMessage(list, (isEnglish ? "Error: " : "Ikosa: ") + (e.message || String(e)));
+      }
+    }
 
     async function loadUsersWhoMessagedTherapistSidebar() {
       const list = document.getElementById("users-list");
+      if (!list) return;
       list.innerHTML = `<p>${t("Tegereza...", "Loading...")}</p>`;
-      list.innerHTML = "";
 
-      // Therapist sidebar must be based on the currently authenticated therapist account.
-      // Using therapistProfile?.uid can be undefined depending on timing/initialization.
       const therapistUid = currentUser?.uid;
-      if (!therapistUid) return;
-
-      // Ensure therapistProfile is available for any later header rendering / caching.
-      if (!therapistProfile?.uid) {
-        const prof = await loadTherapistProfileByUid(therapistUid);
-        if (prof) {
-          therapistProfile = prof;
-          userCache[therapistUid] = {
-            uid: therapistUid,
-            username: prof.username || prof.email || "Therapist",
-            ...(prof || {}),
-          };
-          currentUserProfile = userCache[therapistUid];
-        }
-      }
-
-
-      // Discover conversations by scanning chats/*/messages using a collection group.
-      // Each message doc lives at: chats/{chatId}/messages/{messageId}
-      // chatId is saved as: sorted(uid1_uid2)
-      const otherUidsSet = new Set();
-
-      const messagesSnap = await getDocs(query(collectionGroup(db, "messages")));
-
-      messagesSnap.forEach((msgDoc) => {
-        // firestore path example: chats/{chatId}/messages/{messageId}
-        const segments = msgDoc.ref?.path?.split("/") || [];
-        if (segments.length < 4) return;
-
-        const chatsIdx = segments.lastIndexOf("chats");
-        const messagesIdx = segments.lastIndexOf("messages");
-        if (chatsIdx === -1 || messagesIdx === -1) return;
-        if (messagesIdx !== chatsIdx + 2) return;
-
-        const chatId = segments[chatsIdx + 1];
-        const parts = chatId.split("_");
-        if (parts.length !== 2) return;
-
-        if (parts[0] === therapistUid || parts[1] === therapistUid) {
-          const other = parts[0] === therapistUid ? parts[1] : parts[0];
-          otherUidsSet.add(other);
-        }
-      });
-
-      const otherUids = Array.from(otherUidsSet);
-
-      if (otherUids.length === 0) {
-        const emptyHint = document.createElement("div");
-        emptyHint.style.color = "#64748b";
-        emptyHint.style.marginTop = "10px";
-        emptyHint.textContent = `Therapist UID: ${therapistUid} | No conversations found.`;
-        list.appendChild(emptyHint);
+      if (!therapistUid) {
+        showSidebarMessage(list, isEnglish ? "Not logged in." : "Ntiwinjiye.");
         return;
       }
 
-      // Load usernames from users collection (or fallback)
-      const users = [];
+      try {
+        if (!therapistProfile?.uid) {
+          const prof = await loadTherapistProfileByUid(therapistUid);
+          if (prof) {
+            therapistProfile = prof;
+            userCache[therapistUid] = {
+              uid: therapistUid,
+              username: prof.username || prof.email || "Therapist",
+              ...prof,
+            };
+            currentUserProfile = userCache[therapistUid];
+          }
+        }
 
+        const otherUidsSet = new Set();
 
-      for (const uid of otherUids) {
-        const snap = await getDoc(doc(db, "users", uid));
-        const data = snap.exists() ? snap.data() : { uid, username: uid };
-        userCache[uid] = data;
-        users.push({ uid, username: data.username || "User", ...data });
+        try {
+          const clientsSnap = await getDocs(collection(db, "therapists", therapistUid, "clients"));
+          clientsSnap.forEach((docSnap) => {
+            const d = docSnap.data() || {};
+            const uid = d.userUid || docSnap.id;
+            if (uid && uid !== therapistUid) otherUidsSet.add(uid);
+          });
+        } catch (e) {
+          console.warn("clients subcollection failed", e);
+        }
+
+        try {
+          const messagesSnap = await getDocs(query(collectionGroup(db, "messages")));
+          messagesSnap.forEach((msgDoc) => {
+            const segments = msgDoc.ref?.path?.split("/") || [];
+            const chatsIdx = segments.lastIndexOf("chats");
+            const messagesIdx = segments.lastIndexOf("messages");
+            if (chatsIdx === -1 || messagesIdx !== chatsIdx + 2) return;
+            const parts = segments[chatsIdx + 1].split("_");
+            if (parts.length !== 2) return;
+            if (parts[0] === therapistUid || parts[1] === therapistUid) {
+              const other = parts[0] === therapistUid ? parts[1] : parts[0];
+              if (other !== therapistUid) otherUidsSet.add(other);
+            }
+          });
+        } catch (e) {
+          console.warn("messages scan failed", e);
+        }
+
+        const otherUids = Array.from(otherUidsSet);
+        if (otherUids.length === 0) {
+          showSidebarMessage(
+            list,
+            isEnglish
+              ? "No users have chosen you yet. (They must complete booking again after the latest update.)"
+              : "Nta mukoresha uracyatoranyije. (Bagomba gusubira gukora booking nyuma y'ivugurura.)"
+          );
+          return;
+        }
+
+        list.innerHTML = "";
+        const users = [];
+        for (const uid of otherUids) {
+          try {
+            const snap = await getDoc(doc(db, "users", uid));
+            const data = snap.exists() ? snap.data() : { uid, username: uid };
+            userCache[uid] = { uid, ...data };
+            users.push({
+              uid,
+              username: data.username || data.email || "User",
+              ...data,
+            });
+          } catch (_) {
+            users.push({ uid, username: uid });
+          }
+        }
+
+        users.sort((a, b) => (a.username || "").localeCompare(b.username || ""));
+        users.forEach((user) => {
+          const div = document.createElement("div");
+          div.className = "user-item sidebar-item";
+          div.dataset.type = "user";
+          div.dataset.id = user.uid;
+          div.innerHTML = `<strong>${escapeHtml(user.username || "User")}</strong>`;
+          div.onclick = () => openPrivateChat(user);
+          list.appendChild(div);
+        });
+      } catch (e) {
+        console.error(e);
+        showSidebarMessage(list, (isEnglish ? "Error: " : "Ikosa: ") + (e.message || String(e)));
       }
-
-      users.sort((a, b) => (a.username || "").localeCompare(b.username || ""));
-
-      users.forEach((user) => {
-        const div = document.createElement("div");
-        div.className = "user-item sidebar-item";
-        div.dataset.type = "user";
-        div.dataset.id = user.uid;
-        div.innerHTML = `<strong>${escapeHtml(user.username || "User")}</strong>`;
-        div.onclick = () => openPrivateChat(user);
-        list.appendChild(div);
-      });
     }
-
-    // ===================== GROUPS (Disabled in Therapy Chat) =====================
-    // Therapy chat must be an exact replica of chat page, but behavior changes only.
-    // We'll keep the groups section but disable loading and prevent selection.
 
     async function loadGroups() {
       const list = document.getElementById("groups-list");
+      if (!list) return;
       list.innerHTML = "";
       const p = document.createElement("p");
-      p.textContent = t("Amatsinda ntabwo aboneka muri Therapy Chat", "Groups are disabled in Therapy Chat");
+      p.style.color = "#94a3b8";
+      p.style.fontSize = "13px";
+      p.textContent = t(
+        "Amatsinda ntabwo aboneka muri Therapy Chat",
+        "Groups are disabled in Therapy Chat"
+      );
       list.appendChild(p);
     }
 
@@ -397,37 +411,38 @@
     }
 
     function clearMessages() {
-      document.getElementById("messages").innerHTML = "";
-      if (unsubscribeMessages) unsubscribeMessages();
-    }
-
-    function openGroup(group) {
-      // disabled
+      const messages = document.getElementById("messages");
+      if (messages) messages.innerHTML = "";
+      if (unsubscribeMessages) {
+        unsubscribeMessages();
+        unsubscribeMessages = null;
+      }
     }
 
     async function openPrivateChat(otherUser) {
-      // USER MODE: allow chat ONLY with the therapist they paid for.
       if (userRole === "user") {
-        const bookingRef = collection(db, "users", currentUser?.uid, "bookings");
-        let latest = null;
-        try {
-          const qLatest = query(bookingRef, orderBy("createdAt", "desc"), limit(1));
-          const snap = await getDocs(qLatest);
-          if (!snap.empty) latest = { id: snap.docs[0].id, ...(snap.docs[0].data() || {}) };
-        } catch (e) {
-          // ignore and keep latest null
-          }
-
+        const latest = await getLatestBookingForUser(currentUser?.uid);
         const paidTherapistUid = latest?.therapistUid;
-        if (!paidTherapistUid || otherUser?.uid !== paidTherapistUid) {
+        if (
+          !paidTherapistUid ||
+          otherUser?.uid !== paidTherapistUid ||
+          !isBookingPaid(latest)
+        ) {
           const container = document.getElementById("messages");
-          container.innerHTML = `<div style="color:#b45309; padding:10px;">${isEnglish ? "You can only chat with your selected therapist." : "Ushobora kuganira n'umujyanama watoranijwe."}</div>`;
+          container.innerHTML = `<div style="color:#b45309; padding:10px;">${
+            isEnglish
+              ? "You can only chat with your selected therapist."
+              : "Ushobora kuganira n'umujyanama watoranijwe."
+          }</div>`;
           return;
         }
       }
 
       currentTarget = { type: "private", data: otherUser };
-      markActiveItem(otherUser.uid ? (userRole === "therapist" ? "user" : "therapist") : "user", otherUser.uid);
+      markActiveItem(
+        otherUser.uid ? (userRole === "therapist" ? "user" : "therapist") : "user",
+        otherUser.uid
+      );
       refreshHeader();
       clearMessages();
 
@@ -437,28 +452,33 @@
         q,
         renderMessages,
         (err) => {
-          console.error('Therapy chat onSnapshot error:', err);
-          const container = document.getElementById('messages');
-          container.innerHTML = `<div style="color:red; padding:10px;">Failed to load messages.</div>`;
+          console.error("Therapy chat onSnapshot error:", err);
+          const container = document.getElementById("messages");
+          container.innerHTML = `<div style="color:red; padding:10px;">${
+            isEnglish ? "Failed to load messages." : "Byanze gupakira ubutumwa."
+          }</div>`;
         }
       );
 
-      // Match chat.html behavior: switch to chat view immediately on mobile.
       updateMobileViews();
     }
-
 
     function refreshHeader() {
       if (!currentTarget) return;
       const header = document.getElementById("chat-header");
+      if (!header) return;
 
       const other = currentTarget.data;
       const otherName = other.username || userCache[other.uid]?.username || "User";
 
       if (userRole === "therapist") {
-        header.textContent = isEnglish ? `Chatting with ${otherName}` : `Kuganira na ${otherName}`;
+        header.textContent = isEnglish
+          ? `Chatting with ${otherName}`
+          : `Kuganira na ${otherName}`;
       } else {
-        header.textContent = isEnglish ? `Chatting with therapist: ${otherName}` : `Kuganira na umujyanama: ${otherName}`;
+        header.textContent = isEnglish
+          ? `Chatting with therapist: ${otherName}`
+          : `Kuganira na umujyanama: ${otherName}`;
       }
     }
 
@@ -469,13 +489,17 @@
       snapshot.forEach((docSnap) => {
         const msg = docSnap.data();
         const time = msg.createdAt
-          ? new Date(msg.createdAt.toDate()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          ? new Date(msg.createdAt.toDate()).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
           : "";
 
         const div = document.createElement("div");
         div.className = `message ${msg.senderId === currentUser.uid ? "sent" : "received"}`;
 
-        const otherId = msg.senderId === currentUser.uid ? currentTarget.data.uid : msg.senderId;
+        const otherId =
+          msg.senderId === currentUser.uid ? currentTarget.data.uid : msg.senderId;
         const otherName = userCache[otherId]?.username || "User";
 
         div.innerHTML = `
@@ -508,7 +532,13 @@
       input.value = "";
     };
 
-    window.logout = () => signOut(auth);
+    window.logout = async () => {
+      userRole = null;
+      therapistProfile = null;
+      currentTarget = null;
+      clearMessages();
+      await signOut(auth);
+    };
 
     function isMobileViewport() {
       return window.matchMedia("(max-width: 900px)").matches;
@@ -521,26 +551,20 @@
       if (sidebar) sidebar.style.display = "none";
       if (chatArea) chatArea.style.display = "flex";
 
-      // Ensure messages area takes the correct space.
       const messages = document.getElementById("messages");
-      if (messages) {
-        messages.scrollTop = messages.scrollHeight;
-      }
+      if (messages) messages.scrollTop = messages.scrollHeight;
 
       const header = document.getElementById("chat-header");
-      if (header) {
-        const html = header.innerHTML;
-        if (!html.includes('id="mobile-back-btn"')) {
-          header.innerHTML = `
-            <div style="display:flex; align-items:center; gap:10px; justify-content:flex-start;">
-              <button id="mobile-back-btn" onclick="window.mobileBackToList()" style="background:#0f766e; padding:10px 16px; border-radius:30px; font-weight:700; border:none; cursor:pointer;">← ${t("Garuka", "Back")}</button>
-              <span id="chat-header-title">${header.textContent}</span>
-            </div>
-          `;
-        }
+      if (header && !header.innerHTML.includes('id="mobile-back-btn"')) {
+        const title = header.textContent;
+        header.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; justify-content:flex-start;">
+            <button id="mobile-back-btn" onclick="window.mobileBackToList()" style="background:#0f766e; padding:10px 16px; border-radius:30px; font-weight:700; border:none; cursor:pointer; color:white;">← ${t("Garuka", "Back")}</button>
+            <span id="chat-header-title">${escapeHtml(title)}</span>
+          </div>
+        `;
       }
     }
-
 
     function enterChatListView() {
       if (!isMobileViewport()) return;
@@ -551,9 +575,9 @@
 
       const header = document.getElementById("chat-header");
       if (header) {
-        header.innerHTML = t(
+        header.textContent = t(
           "Hitamo itsinda cyangwa umuntu ushaka kuganiramo",
-          "Select a chat"
+          "Select a chat or person to talk to"
         );
       }
     }
@@ -566,128 +590,152 @@
 
     window.mobileBackToList = () => {
       currentTarget = null;
-      // clear visual active state (best-effort)
       try {
-        if (typeof document !== 'undefined') {
-          document.querySelectorAll('.sidebar-item').forEach(el => {
-            el.classList.remove('active');
-          });
-        }
+        document.querySelectorAll(".sidebar-item").forEach((el) => el.classList.remove("active"));
       } catch (e) {}
       clearMessages();
       enterChatListView();
     };
 
     function refreshLanguage() {
-      document.getElementById("groups-title").textContent = t("Amatsinda", "Groups");
+      const groupsTitle = document.getElementById("groups-title");
+      if (groupsTitle) groupsTitle.textContent = t("Amatsinda", "Groups");
 
-
-      // Sidebar title depends on role
       const usersTitle = document.getElementById("users-title");
-      if (userRole === "therapist") {
-        usersTitle.textContent = t("Abakoresha bagiye kugusanganira", "Users who messaged you");
-      } else {
-        usersTitle.textContent = t("Abajyanama", "Therapists");
+      if (usersTitle) {
+        if (userRole === "therapist") {
+          usersTitle.textContent = t(
+            "Abakoresha bagiye kugusanganira",
+            "Users who chose you"
+          );
+        } else {
+          usersTitle.textContent = t("Umujyanama wawe", "Your therapist");
+        }
       }
 
-      document.getElementById("send-btn").textContent = t("Ohereza", "Send");
-      document.getElementById("message-input").placeholder = t(
-        "Andika message hano...",
-        "Type your message here..."
-      );
-      document.getElementById("lang-toggle").textContent = isEnglish ? "Kinyarwanda | English" : "English | Kinyarwanda";
-      document.getElementById("logout-btn").textContent = t("Sohoka", "Logout");
-      document.querySelectorAll(".back-btn").forEach(el => el.textContent = t("← Ahabanza", "← Back"));
+      const sendBtn = document.getElementById("send-btn");
+      if (sendBtn) sendBtn.textContent = t("Ohereza", "Send");
 
-      if (currentTarget) refreshHeader();
+      const messageInput = document.getElementById("message-input");
+      if (messageInput) {
+        messageInput.placeholder = t(
+          "Andika message hano...",
+          "Type your message here..."
+        );
+      }
+
+      const langToggle = document.getElementById("lang-toggle");
+      if (langToggle) {
+        langToggle.textContent = isEnglish
+          ? "Kinyarwanda | English"
+          : "English | Kinyarwanda";
+      }
+
+      const logoutBtn = document.getElementById("logout-btn");
+      if (logoutBtn) logoutBtn.textContent = t("Sohoka", "Logout");
+
+      document.querySelectorAll(".back-btn").forEach((el) => {
+        el.textContent = t("← Ahabanza", "← Back");
+      });
+
+      const subtitle = document.getElementById("chat-subtitle");
+      if (subtitle) {
+        subtitle.textContent = t(
+          "Kuganira byihariye n'umujyanama",
+          "Private chat with a therapist"
+        );
+      }
+
+      const header = document.getElementById("chat-header");
+      if (header) {
+        if (currentTarget) {
+          refreshHeader();
+        } else {
+          header.textContent = t(
+            "Hitamo itsinda cyangwa umuntu ushaka kuganiramo",
+            "Select a chat or person to talk to"
+          );
+        }
+      }
     }
 
     window.toggleLanguage = () => {
       isEnglish = !isEnglish;
       refreshLanguage();
+      if (currentUser && userRole === "user") {
+        loadTherapistsForUserSidebar();
+      } else if (currentUser && userRole === "therapist") {
+        loadUsersWhoMessagedTherapistSidebar();
+      }
     };
 
+    // Role from Firestore therapists/{uid} — not from login dropdown
     async function initRoleAndSidebar(user) {
       currentUser = user;
 
-      // Determine whether user is a therapist by checking therapists doc existence.
-      const selectedMode = getLoginMode();
-
       const therapistByUid = await loadTherapistProfileByUid(user.uid);
-      if (selectedMode === "therapist") {
-        // Must choose which therapist they are while logging in.
-        const chosenEmail = sessionStorage.getItem("therapychat_selected_therapist_email") || "";
-        if (!chosenEmail) {
-          throw new Error("Therapist selection email missing.");
-        }
 
-        // Enforce: chosen therapist must match currently signed-in user OR match therapist profile.
-        // Since therapist can log in with their own auth account, we use chosen email to ensure correct profile.
-        // If chosen email doesn't correspond to a therapist doc, deny.
-        const selectedTherapistProfile = await loadTherapistProfileByEmail(chosenEmail);
-        if (!selectedTherapistProfile) {
-          throw new Error("Selected therapist not found.");
-        }
-
-        // If signed-in user.uid differs from selected therapist uid, prevent cross-therapist access.
-        if (selectedTherapistProfile.uid !== user.uid) {
-          throw new Error("Selected therapist email does not match your login.");
-        }
-
+      if (therapistByUid) {
         userRole = "therapist";
-        therapistProfile = selectedTherapistProfile;
-        userCache[user.uid] = { uid: user.uid, username: therapistProfile.username || therapistProfile.email || "Therapist" };
+        therapistProfile = therapistByUid;
+        userCache[user.uid] = {
+          uid: user.uid,
+          username: therapistByUid.username || therapistByUid.email || "Therapist",
+          ...therapistByUid,
+        };
         currentUserProfile = userCache[user.uid];
         return;
-      }
-
-      // User mode.
-      // If they accidentally try to login as user but their uid is in therapists, still treat them as therapist? Spec says therapists can login by choosing.
-      // We'll respect selectionMode only. If selectedMode=user and user is therapist, show error.
-      if (therapistByUid) {
-        userRole = "user";
-        // keep going for now, but we must ensure sidebar shows therapists (but for a therapist signed in in user mode is weird). We'll block.
-        throw new Error("Your account is a therapist. Select therapist mode to login as therapy provider.");
       }
 
       userRole = "user";
       await loadCurrentUserProfile(user);
     }
 
-    // ===================== INIT =====================
     onAuthStateChanged(auth, async (user) => {
       if (user) {
         try {
-          // Ensure role + profile
           await initRoleAndSidebar(user);
-
           showSection("chat");
           await loadGroups();
 
-          // Sidebar behavior per requirements
-          document.getElementById("users-title").style.display = "block";
+          const usersTitle = document.getElementById("users-title");
+          if (usersTitle) usersTitle.style.display = "block";
 
           if (userRole === "user") {
             await loadTherapistsForUserSidebar();
           } else if (userRole === "therapist") {
             await loadUsersWhoMessagedTherapistSidebar();
+          } else {
+            const list = document.getElementById("users-list");
+            if (list) showSidebarMessage(list, "Role not set");
           }
 
           refreshLanguage();
+          console.log("TherapyChat role:", userRole, "uid:", user.uid);
         } catch (e) {
           console.error(e);
-          document.getElementById("status").innerHTML = `<span style="color:red;">${escapeHtml(e?.message || String(e))}</span>`;
+          const status = document.getElementById("status");
+          if (status) {
+            status.innerHTML = `<span style="color:red;">${escapeHtml(
+              e?.message || String(e)
+            )}</span>`;
+          }
           showSection("auth");
         }
       } else {
-        window.location.replace('auth.html');
+        userRole = null;
+        therapistProfile = null;
+        currentUser = null;
+        currentTarget = null;
+        showSection("auth");
+        refreshLanguage();
       }
     });
 
+    window.addEventListener("resize", updateMobileViews);
+
     window.onload = () => {
-      // default login mode is user
-      const mode = getLoginMode();
-      setAuthModeUI(mode);
+      setAuthModeUI(getLoginMode());
       refreshLanguage();
     };
   </script>
@@ -721,7 +769,14 @@
     }
     .logo { height: 50px; }
 
-#auth-section { display: none; flex: 1; align-items: center; justify-content: center; overflow-y: auto; padding: 10px 0; }
+    #auth-section {
+      display: none;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      padding: 10px 0;
+    }
     .auth-card {
       background: white;
       padding: 40px;
@@ -774,8 +829,19 @@
       font-size: 15.5px;
     }
     .sent { background: #10b981; color: white; align-self: flex-end; }
-    .received { background: white; color: #1f2937; align-self: flex-start; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-    .sender-name { font-size: 12px; font-weight: 700; color: #0f766e; margin-bottom: 6px; display: block; }
+    .received {
+      background: white;
+      color: #1f2937;
+      align-self: flex-start;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .sender-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f766e;
+      margin-bottom: 6px;
+      display: block;
+    }
 
     .input-area {
       padding: 15px 20px;
@@ -811,21 +877,29 @@
       cursor: pointer;
       border: 1px solid #e2e8f0;
     }
-    .group-item:hover, .user-item:hover { background: #f0fdf4; border-color: #10b981; }
-    .group-item.active, .user-item.active { background: #dcfce7; border-color: #10b981; }
+    .group-item:hover, .user-item:hover {
+      background: #f0fdf4;
+      border-color: #10b981;
+    }
+    .group-item.active, .user-item.active {
+      background: #dcfce7;
+      border-color: #10b981;
+    }
 
     @media (max-width: 900px) {
       #chat-section { flex-direction: column; }
-      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #e2e8f0; }
-
-      /* Ensure the send button stays fully visible on mobile */
+      .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid #e2e8f0;
+      }
       .input-area {
         padding: 10px 12px;
         gap: 8px;
         flex-wrap: nowrap;
       }
       #message-input {
-        min-width: 0; /* allow the input to shrink so the button fits */
+        min-width: 0;
         padding: 14px 16px;
       }
       #send-btn {
@@ -838,11 +912,11 @@
 
     #therapist-picker { display: none; }
   </style>
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+  <link rel="stylesheet" href="urungano-design.css?v=20261129-2">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 <body>
   <div class="container">
-    <!-- Auth Section -->
     <div id="auth-section">
       <div class="auth-card">
         <img src="urungano-logo.jpeg" alt="Logo" class="logo" style="margin-bottom:20px;">
@@ -851,9 +925,7 @@
 
         <div style="margin:10px 0; text-align:left;">
           <label style="display:block; font-weight:700; font-size:13px; margin-bottom:6px; color:#475569;">Login as</label>
-          <select id="login-mode" onchange="(function(){
-            window.dispatchEvent(new Event('therapychat_mode_change'));
-          })()" style="width:100%; padding:14px; margin:0; border:1px solid #cbd5e1; border-radius:12px;">
+          <select id="login-mode" onchange="window.dispatchEvent(new Event('therapychat_mode_change'))" style="width:100%; padding:14px; margin:0; border:1px solid #cbd5e1; border-radius:12px;">
             <option value="user" selected>User</option>
             <option value="therapist">Therapist</option>
           </select>
@@ -864,9 +936,9 @@
         <input id="password" type="password" placeholder="Password" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
 
         <div id="therapist-picker">
-          <input id="therapist-email" type="email" placeholder="Enter therapist email to select" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
+          <input id="therapist-email" type="email" placeholder="Therapist email (optional)" style="width:100%; padding:14px; margin:10px 0; border:1px solid #cbd5e1; border-radius:12px;">
           <div style="text-align:left; font-size:12px; color:#64748b; margin-top:-4px; margin-bottom:10px;">
-            Therapist must choose which therapist account they are logging in as.
+            Role is detected automatically. Therapist accounts must exist in therapists/{AuthUID}.
           </div>
         </div>
 
@@ -878,7 +950,6 @@
       </div>
     </div>
 
-    <!-- Chat Section -->
     <div id="chat-section">
       <div class="sidebar">
         <div class="header-bar">
@@ -893,10 +964,10 @@
           </span>
         </div>
 
-        <h3 id="groups-title">Amatsinda</h3>
-        <div id="groups-list"></div>
+        <h3 id="groups-title" style="display:none;">Amatsinda</h3>
+        <div id="groups-list" style="display:none;"></div>
 
-        <h3 id="users-title" style="margin-top:25px;">Abandi bakoresha</h3>
+        <h3 id="users-title" style="margin-top:25px;">Umujyanama wawe</h3>
         <div id="users-list"></div>
 
         <button id="logout-btn" onclick="logout()" style="margin-top:30px; width:100%; background:#ef4444; padding:14px;">Sohoka</button>
@@ -915,54 +986,23 @@
   </div>
 
   <script>
-    // Keep auth-mode picker UI in sync with JS function inside module scope.
     (function () {
-      const modeSelect = document.getElementById('login-mode');
+      const modeSelect = document.getElementById("login-mode");
       const apply = () => {
-        const mode = modeSelect ? modeSelect.value : 'user';
-        // The module defines setAuthModeUI; call it if present.
-        if (typeof window.setAuthModeUI === 'function') {
+        const mode = modeSelect ? modeSelect.value : "user";
+        if (typeof window.setAuthModeUI === "function") {
           window.setAuthModeUI(mode);
         } else {
-          // Fallback: just show therapist picker when therapist mode.
-          const picker = document.getElementById('therapist-picker');
-          if (picker) picker.style.display = mode === 'therapist' ? 'block' : 'none';
+          const picker = document.getElementById("therapist-picker");
+          if (picker) picker.style.display = mode === "therapist" ? "block" : "none";
         }
       };
       apply();
-      if (modeSelect) modeSelect.addEventListener('change', apply);
+      if (modeSelect) modeSelect.addEventListener("change", apply);
+      window.addEventListener("therapychat_mode_change", apply);
     })();
   </script>
   <script type="module" src="institution-tracker.js"></script>
-  <footer class="urungano-site-footer bg-slate-900 text-white py-12">
-    <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
-        <div>
-            <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
-            <div class="space-y-3 text-sm">
-                <a href="tel:114" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Mental Health: 114" data-rw="Ubuzima bwo mu Mutwe: 114">Ubuzima bwo mu Mutwe: 114</span></a>
-                <a href="tel:3029" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Isange One Stop Center: 3029" data-rw="Isange One Stop Center: 3029">Isange One Stop Center: 3029</span></a>
-                <a href="tel:112" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Police / Emergency: 112" data-rw="Polisi / Ibibazo byihutirwa: 112">Polisi / Ibibazo byihutirwa: 112</span></a>
-            </div>
-        </div>
-        <div>
-            <h3 class="text-xl font-semibold mb-4" data-en="Quick Links" data-rw="Amabwiriza yihuse">Amabwiriza yihuse</h3>
-            <div class="flex flex-col space-y-3 text-sm">
-                <a href="/srh#ai-assistant" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-comment"></i> <span data-en="Talk to Urungano AI" data-rw="Vugana na Urungano AI">Vugana na Urungano AI</span></a>
-                <a href="/srh" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-leaf"></i> <span data-en="SRH Lessons" data-rw="Amasomo y'Imyororokere">Amasomo y'Imyororokere</span></a>
-                <a href="/mental-health" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-brain"></i> <span data-en="Mental Health" data-rw="Ubuzima bwo mu Mutwe">Ubuzima bwo mu Mutwe</span></a>
-                <a href="/about-us" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-info-circle"></i> <span data-en="About Urungano" data-rw="Ibitwerekeye Urungano">Ibitwerekeye Urungano</span></a>
-            </div>
-        </div>
-        <div class="text-sm opacity-75">
-            <div class="mt-4 space-y-2">
-                <a href="tel:+250786561823" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Phone: +250786561823" data-rw="Telefoni: +250786561823">Telefoni: +250786561823</span></a>
-                <a href="mailto:cyubahirofrederic96@gmail.com" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-envelope"></i> <span data-en="Email: cyubahirofrederic96@gmail.com" data-rw="Imeri: cyubahirofrederic96@gmail.com">Imeri: cyubahirofrederic96@gmail.com</span></a>
-            </div>
-            <p class="mt-6 text-xs">© 2026 Urungano Platform • Made with ❤️ for Rwanda</p>
-        </div>
-    </div>
-</footer>
-<script src="app-shell.js"></script>
-</body>
+  <script src="page-visitor-tracker.js"></script>
+<script src="/site-shell.js?v=20261130-3"></script></body>
 </html>
-

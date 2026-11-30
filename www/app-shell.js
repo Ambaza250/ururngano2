@@ -8,7 +8,10 @@
     therapist: { en: 'Chat with therapist', rw: 'Chat with therapist', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 6-7 10-7 10Z"/><path d="M12 9v6m-3-3h6"/></svg>', href: 'therapychat.html' }
   };
   const active = page === 'srh.html' ? 'srh' : page === 'mental-health.html' ? 'mental' : page === 'chat.html' ? 'peers' : page === 'therapychat.html' || page === 'booking.html' ? 'therapist' : '';
-  const getLanguage = () => localStorage.getItem('urungano-language') || document.documentElement.lang || 'rw';
+  const getLanguage = () => {
+    const saved = localStorage.getItem('urungano-language');
+    return saved === 'en' || saved === 'rw' ? saved : (document.documentElement.lang === 'en' ? 'en' : 'rw');
+  };
   const renderLanguage = lang => {
     document.documentElement.lang = lang;
     document.body?.setAttribute('data-lang', lang);
@@ -16,11 +19,17 @@
     document.querySelectorAll('.app-language button').forEach(button => button.classList.toggle('is-active', button.dataset.lang === lang));
   };
   const setLanguage = lang => {
+    lang = lang === 'en' ? 'en' : 'rw';
     localStorage.setItem('urungano-language', lang);
     if (typeof window.switchLanguage === 'function' && !window.__appShellSwitching) {
       window.__appShellSwitching = true;
-      window.switchLanguage(lang);
-      window.__appShellSwitching = false;
+      try {
+        window.switchLanguage(lang);
+      } catch (error) {
+        console.warn('Page language handler failed; applying the app language instead.', error);
+      } finally {
+        window.__appShellSwitching = false;
+      }
     }
     renderLanguage(lang);
     window.dispatchEvent(new CustomEvent('urungano-language-change', { detail: { lang } }));
@@ -68,20 +77,51 @@
     location.assign(bookingPage);
   };
   const mount = () => {
-    document.querySelectorAll('nav, footer').forEach(node => node.remove());
+    // Keep legacy controls in the DOM: individual website pages still update them
+    // after authentication and language changes. Hiding them preserves that logic
+    // while the app shell supplies the native mobile chrome.
+    document.querySelectorAll('nav, footer, .urungano-site-header, body > header:not(.app-header)').forEach(node => {
+      node.hidden = true;
+      node.setAttribute('aria-hidden', 'true');
+    });
+    document.querySelectorAll('#ai-avatar, #whatsapp-shangazi, .sign-language-widget, .whatsapp-widget').forEach(widget => widget.remove());
+    if (page === 'urungano.html' || page === 'index.html') document.body.classList.add('app-home');
+    if (isAuthPage) document.body.classList.add('app-auth');
     const header = document.createElement('header');
     header.className = 'app-header';
-    header.innerHTML = `<a class="app-brand" href="urungano.html" aria-label="Urungano home"><img src="urungano-logo.jpeg" alt=""><span>Urungano</span></a><div class="app-header-actions">${page === 'urungano.html' ? '<a class="app-account" href="account.html" hidden data-en="Manage account" data-rw="Konti yanjye">Konti yanjye</a>' : ''}<div class="app-language" aria-label="Language"><button type="button" data-lang="rw">RW</button><button type="button" data-lang="en">EN</button></div></div>`;
+    header.innerHTML = `<button class="app-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="app-drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><a class="app-brand" href="urungano.html" aria-label="Urungano home"><img src="urungano-logo.jpeg" alt=""><span>Urungano</span></a><div class="app-header-actions">${page === 'urungano.html' ? '<a class="app-account" href="account.html" hidden data-en="Manage account" data-rw="Konti yanjye">Konti yanjye</a>' : ''}<div class="app-language" aria-label="Language"><button type="button" data-lang="rw">RW</button><button type="button" data-lang="en">EN</button></div></div>`;
     document.body.prepend(header);
-    const bottom = document.createElement('nav');
-    bottom.className = 'app-bottom-nav'; bottom.setAttribute('aria-label', 'Main navigation');
-    bottom.innerHTML = Object.entries(labels).map(([key, item]) => `<a href="${item.href}" class="${key === active ? 'is-active' : ''}" data-nav="${key}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span data-en="${item.en}" data-rw="${item.rw}">${item.rw}</span></a>`).join('');
-    document.body.append(bottom);
-    bottom.querySelector('[data-nav="therapist"]')?.addEventListener('click', event => {
-      event.preventDefault();
-      openTherapistArea();
-    });
-    header.querySelectorAll('button').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
+    const drawerLinks = [
+      ['urungano.html', 'Home', 'Ahabanza'],
+      ['pharmacy.html', 'Pharmacy', 'Farumasi'],
+      ['consult-doctor.html', 'Consult a doctor', 'Gisha inama muganga'],
+      ['lab-test.html', 'Lab tests', 'Ibipimo bya laboratwari'],
+      ['family-planning.html', 'Family planning', 'Kuboneza urubyaro'],
+      ['about-us.html', 'About us', 'Ibitwerekeye'],
+      ['account.html', 'My account', 'Konti yanjye']
+    ];
+    const backdrop = document.createElement('div');
+    backdrop.className = 'app-drawer-backdrop';
+    const drawer = document.createElement('aside');
+    drawer.id = 'app-drawer'; drawer.className = 'app-drawer'; drawer.setAttribute('aria-label', 'App menu');
+    drawer.innerHTML = `<div class="app-drawer-head"><span class="app-drawer-title" data-en="Explore Urungano" data-rw="Reba Urungano">Reba Urungano</span><button class="app-drawer-close" type="button" aria-label="Close menu">×</button></div><nav class="app-drawer-links">${drawerLinks.map(([href, en, rw], index) => `${index === 1 ? '<hr>' : ''}<a href="${href}"${page === href ? ' aria-current="page"' : ''} data-en="${en}" data-rw="${rw}">${rw}</a>`).join('')}</nav>`;
+    document.body.append(backdrop, drawer);
+    const setDrawerOpen = open => { drawer.classList.toggle('is-open', open); backdrop.classList.toggle('is-open', open); header.querySelector('.app-menu-toggle').setAttribute('aria-expanded', String(open)); document.body.style.overflow = open ? 'hidden' : ''; };
+    header.querySelector('.app-menu-toggle').addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('is-open')));
+    drawer.querySelector('.app-drawer-close').addEventListener('click', () => setDrawerOpen(false));
+    backdrop.addEventListener('click', () => setDrawerOpen(false));
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') setDrawerOpen(false); });
+    if (!isAuthPage) {
+      const bottom = document.createElement('nav');
+      bottom.className = 'app-bottom-nav'; bottom.setAttribute('aria-label', 'Main navigation');
+      bottom.innerHTML = Object.entries(labels).map(([key, item]) => `<a href="${item.href}" class="${key === active ? 'is-active' : ''}" data-nav="${key}"><span class="nav-icon" aria-hidden="true">${item.icon}</span><span data-en="${item.en}" data-rw="${item.rw}">${item.rw}</span></a>`).join('');
+      document.body.append(bottom);
+      bottom.querySelector('[data-nav="therapist"]')?.addEventListener('click', event => {
+        event.preventDefault();
+        openTherapistArea();
+      });
+    }
+    header.querySelectorAll('.app-language button[data-lang]').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
     const sectionOrder = ['srh', 'mental', 'peers', 'therapist'];
     let startX = 0, startY = 0;
     document.addEventListener('touchstart', event => { startX = event.changedTouches[0].clientX; startY = event.changedTouches[0].clientY; }, { passive: true });

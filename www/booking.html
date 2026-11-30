@@ -6,7 +6,6 @@
   <title>Book a therapist - Urungano</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="app-shell.css">
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@400;500;600&display=swap');
     body { font-family: 'Inter', sans-serif; }
@@ -17,7 +16,7 @@
       font-weight: 600;
     }
   </style>
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+    <link rel="stylesheet" href="urungano-design.css?v=20261129-2">
 </head>
 <body class="min-h-screen bg-slate-50" data-lang="rw">
 
@@ -37,15 +36,16 @@
     </div>
   </nav>
 
-  <main class="max-w-3xl mx-auto px-3 py-10 md:px-6 md:py-14">
-    <div class="text-center">
+  <main class="booking-main max-w-3xl mx-auto px-3 py-10 md:px-6 md:py-14">
+    <div class="booking-heading text-center">
+      <p class="booking-eyebrow" data-en="Confidential professional support" data-rw="Ubufasha bw’umwuga kandi bw’ibanga">Ubufasha bw’umwuga kandi bw’ibanga</p>
       <h2 class="text-3xl md:text-5xl font-bold text-slate-800" data-en="Book a therapist" data-rw="Tegura umujyanama w'ubuvuzi">Book a therapist</h2>
       <p class="text-slate-600 mt-3 text-base md:text-lg" data-en="Use the USSD code below to start the booking process." data-rw="Koresha kode ya USSD ibonye hepfo kugirango utangire itegura ry'inama.">
         Use the USSD code below to start the booking process.
       </p>
     </div>
 
-    <div class="mt-8 bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+    <div class="booking-panel mt-8 bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
       <div class="p-6 md:p-8">
         <div class="flex items-start justify-between gap-4">
           <div>
@@ -136,34 +136,7 @@
     </div>
   </main>
 
-    <footer class="urungano-site-footer bg-slate-900 text-white py-12">
-    <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
-        <div>
-            <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
-            <div class="space-y-3 text-sm">
-                <a href="tel:114" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Mental Health: 114" data-rw="Ubuzima bwo mu Mutwe: 114">Ubuzima bwo mu Mutwe: 114</span></a>
-                <a href="tel:3029" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Isange One Stop Center: 3029" data-rw="Isange One Stop Center: 3029">Isange One Stop Center: 3029</span></a>
-                <a href="tel:112" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Police / Emergency: 112" data-rw="Polisi / Ibibazo byihutirwa: 112">Polisi / Ibibazo byihutirwa: 112</span></a>
-            </div>
-        </div>
-        <div>
-            <h3 class="text-xl font-semibold mb-4" data-en="Quick Links" data-rw="Amabwiriza yihuse">Amabwiriza yihuse</h3>
-            <div class="flex flex-col space-y-3 text-sm">
-                <a href="/srh#ai-assistant" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-comment"></i> <span data-en="Talk to Urungano AI" data-rw="Vugana na Urungano AI">Vugana na Urungano AI</span></a>
-                <a href="/srh" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-leaf"></i> <span data-en="SRH Lessons" data-rw="Amasomo y'Imyororokere">Amasomo y'Imyororokere</span></a>
-                <a href="/mental-health" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-brain"></i> <span data-en="Mental Health" data-rw="Ubuzima bwo mu Mutwe">Ubuzima bwo mu Mutwe</span></a>
-                <a href="/about-us" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-info-circle"></i> <span data-en="About Urungano" data-rw="Ibitwerekeye Urungano">Ibitwerekeye Urungano</span></a>
-            </div>
-        </div>
-        <div class="text-sm opacity-75">
-            <div class="mt-4 space-y-2">
-                <a href="tel:+250786561823" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Phone: +250786561823" data-rw="Telefoni: +250786561823">Telefoni: +250786561823</span></a>
-                <a href="mailto:cyubahirofrederic96@gmail.com" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-envelope"></i> <span data-en="Email: cyubahirofrederic96@gmail.com" data-rw="Imeri: cyubahirofrederic96@gmail.com">Imeri: cyubahirofrederic96@gmail.com</span></a>
-            </div>
-            <p class="mt-6 text-xs">© 2026 Urungano Platform • Made with ❤️ for Rwanda</p>
-        </div>
-    </div>
-</footer>
+    
 
 
   <script>
@@ -377,6 +350,30 @@
 
         await fs.setDoc(bookingDocRef, payload);
 
+        // So the therapist can see this client without collectionGroup queries
+try {
+  const clientRef = fs.doc(
+    fs.db,
+    "therapists",
+    selectedTherapist.therapistUid,
+    "clients",
+    user.uid
+  );
+  await fs.setDoc(clientRef, {
+    userUid: user.uid,
+    email: user.email || "",
+    username: user.displayName || (user.email ? user.email.split("@")[0] : "User"),
+    bookingId: bookingId,
+    therapistUid: selectedTherapist.therapistUid,
+    therapistName: selectedTherapist.therapistName || "",
+    status: payload.status || "pending",
+    paymentConfirmed: !!(payload.payment && payload.payment.confirmed),
+    createdAt: fs.serverTimestamp()
+  }, { merge: true });
+} catch (clientErr) {
+  console.warn("Could not write therapist client pointer:", clientErr);
+}
+
         statusEl.innerHTML = `
           <i class="fa-solid fa-check-circle text-green-600 mr-2"></i>
           <span data-en="Booking saved as pending. Dial the USSD code now." data-rw="Booking yanditswe nka pending. Hamagara kode ya USSD noneho." data-lang="en">Booking saved as pending. Dial the USSD code now.</span>
@@ -426,7 +423,7 @@
   </script>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -438,7 +435,7 @@
       appId: "1:730372170670:web:91300da03f18f488afde3f"
     };
 
-    const app = initializeApp(firebaseConfig);
+    const app = getApps()[0] || initializeApp(firebaseConfig);
     const auth = getAuth(app);
 
     // Expose auth globally so the non-module confirmPayment() can access it.
@@ -476,8 +473,37 @@
     });
   </script>
   <script type="module" src="institution-tracker.js"></script>
-  <script src="app-shell.js"></script>
-</body>
+  <script src="page-visitor-tracker.js"></script>
+<!-- Shared SRH footer -->
+<footer class="urungano-site-footer bg-slate-900 text-white py-12">
+    <div class="max-w-6xl mx-auto px-6 grid md:grid-cols-3 gap-8">
+        <div>
+            <h3 class="text-xl font-semibold mb-4" data-en="Emergency Help" data-rw="Inkunga y'ibibazo byihutirwa">Inkunga y'ibibazo byihutirwa</h3>
+            <div class="space-y-3 text-sm">
+                <a href="tel:114" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Mental Health: 114" data-rw="Ubuzima bwo mu Mutwe: 114">Ubuzima bwo mu Mutwe: 114</span></a>
+                <a href="tel:3029" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Isange One Stop Center: 3029" data-rw="Isange One Stop Center: 3029">Isange One Stop Center: 3029</span></a>
+                <a href="tel:112" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Police / Emergency: 112" data-rw="Polisi / Ibibazo byihutirwa: 112">Polisi / Ibibazo byihutirwa: 112</span></a>
+            </div>
+        </div>
+        <div>
+            <h3 class="text-xl font-semibold mb-4" data-en="Quick Links" data-rw="Amabwiriza yihuse">Amabwiriza yihuse</h3>
+            <div class="flex flex-col space-y-3 text-sm">
+                <a href="/srh#ai-assistant" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-comment"></i> <span data-en="Talk to Urungano AI" data-rw="Vugana na Urungano AI">Vugana na Urungano AI</span></a>
+                <a href="/srh" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-leaf"></i> <span data-en="SRH Lessons" data-rw="Amasomo y'Imyororokere">Amasomo y'Imyororokere</span></a>
+                <a href="/mental-health" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-brain"></i> <span data-en="Mental Health" data-rw="Ubuzima bwo mu Mutwe">Ubuzima bwo mu Mutwe</span></a>
+                <a href="/about-us" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-info-circle"></i> <span data-en="About Urungano" data-rw="Ibitwerekeye Urungano">Ibitwerekeye Urungano</span></a>
+            </div>
+        </div>
+        <div class="text-sm opacity-75">
+            <div class="mt-4 space-y-2">
+                <a href="tel:+250786561823" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-phone"></i> <span data-en="Phone: +250786561823" data-rw="Telefoni: +250786561823">Telefoni: +250786561823</span></a>
+                <a href="mailto:cyubahirofrederic96@gmail.com" class="flex items-center gap-3 hover:text-pink-400"><i class="fas fa-envelope"></i> <span data-en="Email: cyubahirofrederic96@gmail.com" data-rw="Imeri: cyubahirofrederic96@gmail.com">Imeri: cyubahirofrederic96@gmail.com</span></a>
+            </div>
+            <p class="mt-6 text-xs">© 2026 Urungano Platform • Made with ❤️ for Rwanda</p>
+        </div>
+    </div>
+</footer>
+<script src="/site-shell.js?v=20261130-3"></script></body>
 </html>
 
 
