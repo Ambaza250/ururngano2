@@ -627,7 +627,11 @@ body.chat-login-visible .urungano-site-header .urungano-notifications-wrap{displ
   }
   #social-feed { height: 100%; min-height: 0; overflow-y: auto; padding-bottom: 16px; box-sizing: border-box; }
   .chat-area { height: 100%; min-height: 0; overflow: hidden; }
-  #messages { min-height: 0; overflow-y: auto; }
+  #messages { min-height: 0; overflow-y: auto; padding-bottom: 84px; }
+  .input-area {
+    position: fixed !important; z-index: 1240; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); left: 0;
+    box-sizing: border-box; width: 100%;
+  }
   .sidebar { max-height: 34%; flex: 0 0 34%; overflow-y: auto; }
 }
 
