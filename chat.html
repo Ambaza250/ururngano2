@@ -928,6 +928,17 @@ function refreshHeader() {
   </style>
     <link rel="stylesheet" href="urungano-design.css?v=20261201-4">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style id="mobile-chat-viewport-layout">
+      @media (max-width: 1000px) {
+        .urungano-site-header:has(.urungano-chat-links) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+        .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links { position: fixed !important; z-index: 5002; inset: auto 0 0 !important; height: calc(64px + env(safe-area-inset-bottom)) !important; display: flex !important; }
+        body:has(#chat-section) > .container { position: fixed !important; z-index: 10; top: 72px; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); left: 0; width: 100%; height: auto !important; min-height: 0; margin: 0; overflow: hidden; }
+        #chat-section { height: 100%; min-height: 0; overflow: hidden; }
+        .chat-area { height: 100%; min-height: 0; overflow: hidden; }
+        #messages { min-height: 0; overflow-y: auto; padding-bottom: 84px; }
+        .input-area { position: fixed !important; z-index: 5001; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)) !important; left: 0; box-sizing: border-box; width: 100%; }
+      }
+    </style>
 </head>
 <body>
   <div class="container">
