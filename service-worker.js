@@ -1,4 +1,4 @@
-const CACHE='urungano-static-v3';
+const CACHE='urungano-static-v5';
 const ASSETS=['/urungano','/urungano.html','/urungano-design.css','/site-shell.js','/chat.html','/pharmacy.html','/account.html','/auth.html','/urungano-logo.jpeg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).catch(()=>{}).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
