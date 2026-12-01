@@ -595,8 +595,8 @@ body.chat-login-visible .urungano-site-header .urungano-notifications-wrap{displ
     background: #e8f6f1; color: var(--ur-teal-dark);
   }
   body:has(#chat-section) > .container {
-    height: calc(100dvh - 62px - 60px - env(safe-area-inset-bottom));
-    min-height: 0; overflow: hidden;
+    position: fixed; z-index: 10; top: 72px; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); left: 0;
+    width: 100%; height: auto !important; min-height: 0; margin: 0; overflow: hidden;
   }
   #chat-section { height: 100%; min-height: 0; overflow: hidden; padding-bottom: 0 !important; }
   #social-feed { height: 100%; min-height: 0; overflow-y: auto; padding-bottom: 16px; box-sizing: border-box; }
