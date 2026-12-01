@@ -138,8 +138,8 @@ body:has(.container) { background: radial-gradient(ellipse at 10% 5%, #e8f5f0, t
 #ai-avatar .avatar-img-wrap { width: 128px !important; height: 128px !important; border: 2px solid #a8dbe4 !important; border-radius: 22px !important; box-shadow: 0 14px 36px rgba(23,59,61,.2) !important; }
 #ai-avatar .avatar-img-wrap img { display: block; width: 100%; height: 100%; object-fit: cover; }
 #ai-avatar .tooltip { width: min(300px, calc(100vw - 24px)) !important; margin: 0 !important; border: 1px solid var(--ur-line); box-shadow: 0 14px 36px rgba(23,59,61,.17) !important; opacity: 1 !important; pointer-events: auto !important; transform: none !important; }
-.sign-language-toggle { display: inline-flex; width: auto; min-width: 54px; height: 54px; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; }
-.sign-language-label { font-size: .72rem; font-weight: 750; white-space: nowrap; }
+.sign-language-toggle { display: inline-flex; width: 54px; min-width: 54px; height: 54px; align-items: center; justify-content: center; padding: 0; }
+.sign-language-label { display: none !important; }
 
 /* Main-page impact metrics */
 .impact-stats { padding: clamp(44px, 7vw, 78px) 20px; background: linear-gradient(135deg, #eaf6f2, #eff7fa); }
@@ -551,3 +551,56 @@ body.chat-login-visible .urungano-site-header .urungano-notifications-wrap{displ
 .inline-group-form{display:grid;gap:12px;margin-top:10px;padding:14px;border:1px solid #dce9e7;border-radius:14px;background:#f8fcfb}.inline-group-form[hidden]{display:none!important}.inline-group-form label{display:grid;gap:6px;color:#334155;font-size:13px;font-weight:650}.inline-group-form input,.inline-group-form textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#26384c;font:inherit;font-weight:400}.inline-group-form textarea{resize:vertical}.inline-group-form-actions{display:flex;gap:8px}.inline-group-form-actions button{min-height:38px;padding:8px 14px;border:0;border-radius:9px;background:#087f76;color:#fff;font:inherit;font-weight:650;cursor:pointer}.inline-group-form-actions button[type=button]{background:#e5efed;color:#334155}.inline-group-form #group-chat-status{margin:0;color:#087f76;font-size:13px}
 
 @media(max-width:700px){body:has(#chat-section){overflow-x:hidden}body:has(#chat-section)>.container,body.feed-active .container{width:100%;height:auto;min-height:calc(100dvh - 62px);overflow:visible;border-radius:0}#chat-section{min-height:calc(100dvh - 122px);overflow:visible}.sidebar{max-height:calc(100dvh - 132px);padding:14px 12px}.chat-area{min-width:0;min-height:calc(100dvh - 122px)}.chat-header{padding:13px 14px}#messages{min-height:0;padding:14px 12px}.message{max-width:90%;padding:11px 13px;font-size:14px;overflow-wrap:anywhere}.input-area{padding:9px 10px;gap:7px}#message-input{min-height:44px;padding:10px 13px;font-size:16px}#send-btn{min-height:44px;padding:9px 13px}.urungano-site-footer{padding:2rem 1rem}.urungano-footer-inner{gap:1rem}}
+
+/* Compact two-column home cards on phones, matching the desktop service grid. */
+@media (max-width: 767px) {
+  .home-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 1.1rem .65rem; }
+  .home-feature { min-height: 0; gap: .55rem; padding: .85rem; border-radius: 16px; }
+  .home-feature-icon { width: 38px; height: 38px; border-radius: 12px; font-size: 1.2rem; }
+  .home-feature h2 { font-size: 1.05rem; line-height: 1.25; }
+  .home-feature p { font-size: .82rem; line-height: 1.4; }
+  .home-feature-actions { gap: .4rem; }
+  .home-action { width: 100%; min-height: 38px; padding: 8px; font-size: .75rem; line-height: 1.25; }
+}
+/* Keep chat section switching reachable at the bottom on mobile. */
+@media (max-width: 700px) {
+  .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links {
+    position: fixed; z-index: 1250; inset: auto 0 calc(var(--mobile-service-nav-height, 72px) + env(safe-area-inset-bottom)) 0;
+    order: initial; display: flex !important; height: 52px; flex: none; justify-content: space-around;
+    padding: 4px 12px; border-top: 1px solid var(--ur-line); background: rgba(255,255,255,.98);
+    box-shadow: 0 -6px 18px rgba(15,23,42,.08);
+  }
+  .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links button { flex: 1; justify-content: center; }
+  body:has(#chat-section) #chat-section, body.feed-active #chat-section { padding-bottom: 132px; }
+  body.feed-active .social-feed-view { padding-bottom: 150px; }
+}
+
+/* Give the chat its own WhatsApp-style bottom tabs on mobile. */
+@media (max-width: 1000px) {
+  .urungano-site-header:has(.urungano-chat-links) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  body:has(#chat-section) { padding-bottom: 0 !important; }
+  body:has(#chat-section) .app-bottom-nav { display: none !important; }
+  body:has(#chat-section) .urungano-site-footer { display: none; }
+  .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links {
+    position: fixed; z-index: 1250; inset: auto 0 0; height: calc(60px + env(safe-area-inset-bottom));
+    display: flex !important; align-items: stretch; justify-content: space-around; gap: 0;
+    padding: 4px 10px calc(4px + env(safe-area-inset-bottom)); box-sizing: border-box;
+    border-top: 1px solid var(--ur-line); background: rgba(255,255,255,.98);
+    box-shadow: 0 -6px 18px rgba(15,23,42,.1);
+  }
+  .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links button {
+    flex: 1; justify-content: center; min-height: 48px; border-bottom: 0; border-radius: 12px;
+  }
+  .urungano-site-header:has(.urungano-chat-links) .urungano-chat-links button.is-active {
+    background: #e8f6f1; color: var(--ur-teal-dark);
+  }
+  body:has(#chat-section) > .container {
+    height: calc(100dvh - 62px - 60px - env(safe-area-inset-bottom));
+    min-height: 0; overflow: hidden;
+  }
+  #chat-section { height: 100%; min-height: 0; overflow: hidden; padding-bottom: 0 !important; }
+  #social-feed { height: 100%; min-height: 0; overflow-y: auto; padding-bottom: 16px; box-sizing: border-box; }
+  .chat-area { height: 100%; min-height: 0; overflow: hidden; }
+  #messages { min-height: 0; overflow-y: auto; }
+  .sidebar { max-height: 34%; flex: 0 0 34%; overflow-y: auto; }
+}
