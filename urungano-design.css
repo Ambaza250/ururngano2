@@ -645,3 +645,7 @@ body.chat-login-visible .urungano-site-header .urungano-notifications-wrap{displ
   }
   .sidebar { max-height: 34%; flex: 0 0 34%; overflow-y: auto; }
 }
+
+@media (max-width: 767px) {
+  .home-sections { grid-template-columns: minmax(0, 1fr) !important; }
+}
