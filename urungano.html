@@ -169,7 +169,7 @@
     </style>
 
     
-    <link rel="stylesheet" href="urungano-design.css?v=20261118-2">
+    <link rel="stylesheet" href="urungano-design.css?v=20261203-2">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 
@@ -185,8 +185,7 @@
         <div class="banner-overlay"></div>
         
         <!-- Welcome Text -->
-        <div class="hero-copy absolute bottom-8 left-1/2 -translate-x-1/2 text-center px-4 w-full max-w-5xl md:bottom-16">
-            <p class="hero-eyebrow" data-en="A safe space to learn and find support" data-rw="Ahantu hizewe ho kwigira no gushaka ubufasha">Ahantu hizewe ho kwigira no gushaka ubufasha</p>
+        <div class="hero-copy absolute bottom-8 left-1/2 -translate-x-1/2 text-center px-4 w-full max-w-5xl md:bottom-16" aria-live="polite">
             <h1 id="welcome-title" class="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold leading-tight mb-3 md:mb-6"
                 data-en="Welcome to Urungano Platform" data-rw="Murakaza neza kuri Urungano Platform">
                 Murakaza neza kuri Urungano Platform
@@ -196,20 +195,19 @@
                data-rw="Urubuga rwanyu rwimakaza ubudasa,mu gutanga ubufasha n’amakuru mu rurimi rw’ikinyarwanda k’ubuzima bw’imyororokere n’ubuzima bwo mu mutwe.">
                 Urubuga rwanyu rwimakaza ubudasa,mu gutanga ubufasha n’amakuru mu rurimi rw’ikinyarwanda k’ubuzima bw’imyororokere n’ubuzima bwo mu mutwe.
             </p>
-            <div class="hero-actions">
-                <a class="hero-primary" href="srh.html#ai-assistant" data-en="Talk with Urungano AI" data-rw="Ganira na Urungano AI">Ganira na Urungano AI</a>
-                <a class="hero-secondary" href="srh.html" data-en="Explore health services" data-rw="Reba serivisi z’ubuzima">Reba serivisi z’ubuzima</a>
-                <a class="hero-help" href="#emergency" data-en="Need urgent help?" data-rw="Ukeneye ubufasha bwihutirwa?">Ukeneye ubufasha bwihutirwa?</a>
-            </div>
-            <div class="hero-trust" aria-label="Private, inclusive, bilingual support">
-                <span data-en="🔒 Your privacy matters" data-rw="🔒 Ibanga ryawe rirubahirizwa">🔒 Ibanga ryawe rirubahirizwa</span>
-                <span data-en="🌍 Kinyarwanda & English" data-rw="🌍 Ikinyarwanda n’Icyongereza">🌍 Ikinyarwanda n’Icyongereza</span>
-                <span data-en="🤝 Support without judgment" data-rw="🤝 Ubufasha butagira gucirwa urubanza">🤝 Ubufasha butagira gucirwa urubanza</span>
+            <a class="hero-slide-cta" href="srh.html#lesson1" hidden data-en="Explore service" data-rw="Reba serivisi">Reba serivisi</a>
+            <div class="hero-pagination" aria-label="Slideshow controls">
+                <div class="hero-dots" role="tablist" aria-label="Choose a slide"></div>
+                <span class="hero-counter" aria-live="polite">1 / 8</span>
+                <button class="hero-play-toggle" type="button" aria-label="Pause slideshow" aria-pressed="false"><span aria-hidden="true">Ⅱ</span></button>
             </div>
         </div>
     </div>
 
 <!-- Main page feature sections -->
+<div class="home-services-heading">
+  <h2 data-en="Our Services" data-rw="Serivisi Zacu">Serivisi Zacu</h2>
+</div>
 <main class="home-sections" aria-label="Urungano services">
   <section id="srh-overview" class="home-feature home-feature-srh" aria-labelledby="srh-overview-title">
     <div class="home-feature-copy"><span class="home-feature-icon" aria-hidden="true">🌸</span><h2 id="srh-overview-title" data-en="Sexual and Reproductive Health" data-rw="Ubuzima bw’Imyororokere">Ubuzima bw’Imyororokere</h2><p data-en="Explore lessons on periods, the body and HIV, and use the menstrual tracker to follow your cycle." data-rw="Soma amasomo ku mihango, umubiri na virusi itera SIDA, kandi ukoreshe ikurikirana ry’imihango umenye uko ukwezi kwawe kugenda.">Soma amasomo ku mihango, umubiri na virusi itera SIDA, kandi ukoreshe ikurikirana ry’imihango umenye uko ukwezi kwawe kugenda.</p></div>
@@ -831,19 +829,75 @@ Urungano ni Urubuga rw'ikoranabuhanga rwizewe kandi rudaheza rutanga amakuru n�
 
   <script>
     (() => {
-      const slides = ['banner-image.png', 'banner-image2.jpg', 'banner-image3.jpg'];
+      const slides = [
+        { image: 'banner-image.png', title: ['Welcome to Urungano Platform', 'Murakaza neza kuri Urungano Platform'], subtitle: ['Your inclusive, Kinyarwanda-native home for stigma-free support in Sexual and Reproductive Health and Mental Health.', 'Urubuga rwanyu rwimakaza ubudasa, rutanga ubufasha n’amakuru mu Kinyarwanda ku buzima bw’imyororokere n’ubuzima bwo mu mutwe.'] },
+        { image: 'SRH-banner.png', title: ['Sexual and Reproductive Health', 'Ubuzima bw’Imyororokere'], subtitle: ['Explore lessons on periods, the body and HIV, and use the menstrual tracker to follow your cycle.', 'Soma amasomo ku mihango, umubiri na VIH, kandi ukoreshe ikurikirana ry’imihango umenye uko ukwezi kwawe kugenda.'], href: 'srh.html#lesson1', action: ['Explore SRH lessons', 'Reba amasomo y’imyororokere'] },
+        { image: 'chat-with-peers-hero-image.jpg', title: ['Chat with peers', 'Ganira n’urungano'], subtitle: ['Connect with other young people to share experiences, ask questions and encourage one another in a respectful space.', 'Ganira n’urundi rubyiruko, musangire ibyo mwanyuzemo, mubaze ibibazo kandi muterane inkunga ahantu hubahana.'], href: 'chat.html', action: ['Join the conversation', 'Tangira kuganira'] },
+        { image: 'mental-illness-banner.png', title: ['Mental health', 'Ubuzima bwo mu mutwe'], subtitle: ['Learn about emotions, recognize when you or someone else may need support, and take a private mental health check-in.', 'Menya ibyerekeye amarangamutima, umenye igihe wowe cyangwa undi akeneye ubufasha, kandi wisuzume mu ibanga uko wiyumva.'], href: 'mental-health.html#lesson1', action: ['Explore mental health', 'Reba iby’ubuzima bwo mu mutwe'] },
+        { image: 'chat-with-therapist-hero-image.jpg', title: ['Chat with a therapist', 'Ganira n’umujyanama'], subtitle: ['Speak privately with a trained therapist who listens with care and offers support suited to your needs.', 'Ganira mu ibanga n’umujyanama w’umwuga ugutega amatwi kandi akaguha ubufasha ukeneye.'], href: 'booking.html', action: ['Book a therapist', 'Tegura gahunda n’umujyanama'] },
+        { image: 'pharmacy-hero-image.jpg', title: ['Pharmacy', 'Farumasi'], subtitle: ['Browse medicines and request over-the-counter or prescription medicine from the Urungano pharmacy.', 'Reba imiti kandi usabe imiti yo kugura nta rupapuro rwa muganga cyangwa isaba urupapuro muri farumasi ya Urungano.'], href: 'pharmacy.html', action: ['Visit the pharmacy', 'Sura farumasi'] },
+        { image: 'consult-doctor-hero-image.jpg', title: ['Consult a doctor', 'Gisha inama muganga'], subtitle: ['Book a consultation with a doctor, get health guidance, and chat on WhatsApp after payment approval.', 'Tegura gahunda na muganga, uhabwe inama z’ubuzima kandi muganire kuri WhatsApp ubwishyu bumaze kwemezwa.'], href: 'consult-doctor.html', action: ['Find a doctor', 'Shaka muganga'] },
+        { image: 'lab-test-hero-image.jpg', title: ['Lab tests', 'Ibipimo bya laboratwari'], subtitle: ['Choose a test and hospital, then request a laboratory appointment.', 'Hitamo igipimo n’ibitaro, hanyuma usabe gahunda yo gupimwa.'], href: 'lab-test.html', action: ['Explore lab tests', 'Reba ibipimo'] }
+      ];
       const layers = document.querySelectorAll('.hero-slide');
-      let activeLayer = 0, slideIndex = 0;
-      layers[0].style.backgroundImage = `url("${slides[0]}")`;
-      layers[1].style.backgroundImage = `url("${slides[1]}")`;
-      window.setInterval(() => {
-        slideIndex = (slideIndex + 1) % slides.length;
-        const incoming = layers[1 - activeLayer];
-        incoming.style.backgroundImage = `url("${slides[slideIndex]}")`;
-        incoming.classList.add('is-active');
+      const title = document.getElementById('welcome-title');
+      const subtitle = document.getElementById('welcome-subtitle');
+      const action = document.querySelector('.hero-slide-cta');
+      const dots = document.querySelector('.hero-dots');
+      const counter = document.querySelector('.hero-counter');
+      const toggle = document.querySelector('.hero-play-toggle');
+      let activeLayer = 0, slideIndex = 0, timer, paused = false;
+      const language = () => document.body.getAttribute('data-lang') === 'en' ? 0 : 1;
+      slides.forEach((slide, index) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'hero-dot';
+        dot.setAttribute('role', 'tab');
+        dot.setAttribute('aria-label', `Show slide ${index + 1}: ${slide.title[0]}`);
+        dot.addEventListener('click', () => { showSlide(index); startTimer(); });
+        dots.append(dot);
+      });
+      function showSlide(index) {
+        slideIndex = index;
+        title.textContent = slides[index].title[language()];
+        subtitle.textContent = slides[index].subtitle[language()];
+        action.hidden = !slides[index].href;
+        if (slides[index].href) {
+          action.href = slides[index].href;
+          action.textContent = slides[index].action[language()];
+        }
+        counter.textContent = `${index + 1} / ${slides.length}`;
+        title.classList.toggle('is-welcome-title', index === 0);
+        layers[1 - activeLayer].style.backgroundImage = `url("${slides[index].image}")`;
+        layers[1 - activeLayer].classList.add('is-active');
         layers[activeLayer].classList.remove('is-active');
         activeLayer = 1 - activeLayer;
-      }, 2000);
+        dots.querySelectorAll('.hero-dot').forEach((dot, dotIndex) => {
+          dot.classList.toggle('is-active', dotIndex === index);
+          dot.setAttribute('aria-selected', String(dotIndex === index));
+        });
+      }
+      function startTimer() {
+        window.clearInterval(timer);
+        if (!paused) timer = window.setInterval(() => showSlide((slideIndex + 1) % slides.length), 5000);
+      }
+      window.addEventListener('urungano-language-change', () => {
+        title.textContent = slides[slideIndex].title[language()];
+        subtitle.textContent = slides[slideIndex].subtitle[language()];
+        if (slides[slideIndex].action) action.textContent = slides[slideIndex].action[language()];
+      });
+      toggle.addEventListener('click', () => {
+        paused = !paused;
+        toggle.setAttribute('aria-pressed', String(paused));
+        toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+        toggle.querySelector('span').textContent = paused ? '▶' : 'Ⅱ';
+        startTimer();
+      });
+      layers[0].style.backgroundImage = `url("${slides[0].image}")`;
+      layers[1].style.backgroundImage = `url("${slides[1].image}")`;
+      dots.firstElementChild.classList.add('is-active');
+      dots.firstElementChild.setAttribute('aria-selected', 'true');
+      startTimer();
     })();
   </script>
   <!-- Shared SRH footer -->

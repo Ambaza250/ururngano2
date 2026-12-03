@@ -334,6 +334,43 @@ body:has(.container) { background: radial-gradient(ellipse at 10% 5%, #e8f5f0, t
 }
 @media (prefers-reduced-motion: reduce) { .page-hero-actions a, .lesson-card, #mental-health-lessons > div > div { transition: none; } }
 
+/* Compact home slideshow with matching copy for every service image */
+.banner { height: 370px; min-height: 370px !important; max-height: 370px; margin: 24px clamp(12px,3vw,40px) 0; border-radius: 24px; background: #eaf5ef; }
+.hero-slide { background-position: center 42%; filter: saturate(.84) brightness(.76); }
+.banner-overlay { background: linear-gradient(90deg,rgba(18,105,105,.88),rgba(18,105,105,.68) 54%,rgba(18,105,105,.2)) !important; }
+.hero-copy { top: 50% !important; bottom: auto !important; left: clamp(22px, 6vw, 86px) !important; width: min(590px,calc(100% - 44px)) !important; max-width: 590px !important; transform: translateY(-50%) !important; text-align: left !important; }
+.hero-copy .hero-eyebrow { margin-bottom: 10px; border-color: rgba(255,255,255,.45); background: rgba(255,255,255,.15); color: #fff; }
+.hero-copy #welcome-title,.hero-copy #welcome-title:not(.is-welcome-title) { max-width: 560px; margin: 0 0 10px !important; color: #fff !important; font-size: clamp(1.8rem,3.4vw,2.6rem) !important; line-height: 1.12 !important; }
+.hero-copy #welcome-title.is-welcome-title { font-size: clamp(2rem,3.5vw,2.9rem) !important; }
+.hero-copy #welcome-subtitle { max-width: 540px; color: rgba(255,255,255,.94) !important; font-size: clamp(.95rem,1.35vw,1.12rem) !important; line-height: 1.55; }
+.hero-slide-cta { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; margin-top: 16px; padding: 9px 22px; border-radius: 999px; background: #54d4d3; color: #073b40 !important; font-size: .9rem; font-weight: 750; text-decoration: none; transition: background .18s ease, transform .18s ease; }
+.hero-slide-cta:hover { transform: translateY(-1px); background: #72e1df; }
+.hero-slide-cta[hidden] { display: none; }
+.hero-pagination { display: flex; align-items: center; gap: 12px; margin-top: 25px; }
+.hero-dots { display: flex; align-items: center; gap: 8px; }
+.hero-counter { color: #fff; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero-dot { width: 28px; height: 6px; padding: 0; border: 0; border-radius: 99px; background: rgba(255,255,255,.4); cursor: pointer; transition: width .2s ease, background .2s ease; }
+.hero-dot.is-active { width: 42px; background: #fff; }
+.hero-play-toggle { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(255,255,255,.65); border-radius: 50%; background: transparent; color: #fff; font-size: .8rem; cursor: pointer; }
+.home-services-heading { width: min(1240px,calc(100% - 40px)); margin: 24px auto 0; }
+.home-services-heading h2 { margin: 0; color: var(--ur-ink); font-size: clamp(1.65rem,3vw,2.25rem); font-weight: 800; }
+.home-sections { padding-top: 1rem; padding-bottom: clamp(36px,5vw,64px); }
+@media (min-width: 768px) { .banner { min-height: 370px !important; } }
+@media (max-width: 767px) {
+  .banner { height: 390px; min-height: 390px !important; max-height: 390px; margin: 16px 12px 0; border-radius: 20px; }
+  .banner-overlay { background: linear-gradient(180deg,rgba(18,105,105,.56),rgba(18,105,105,.78) 45%,rgba(18,105,105,.94)) !important; }
+  .hero-slide { background-position: 58% center; }
+  .hero-copy { top: auto !important; bottom: 32px !important; left: 20px !important; width: calc(100% - 40px) !important; transform: none !important; }
+  .hero-copy #welcome-title,.hero-copy #welcome-title.is-welcome-title { font-size: clamp(1.9rem,8vw,2.7rem) !important; }
+  .hero-pagination { margin-top: 18px; }
+  .hero-slide-cta { margin-top: 12px; }
+  .hero-dots { gap: 5px; }
+  .hero-dot { width: 17px; }
+  .hero-dot.is-active { width: 28px; }
+  .home-services-heading { width: calc(100% - 32px); margin-top: 20px; }
+  .home-sections { padding-top: .75rem; }
+}
+
 /* Account, sign-in, and therapist booking flows */
 body:has(.account-main), body:has(.booking-main), body:has(.card) { background: radial-gradient(ellipse at 12% 0%,#e8f5f0 0,transparent 42%), #f6faf8; }
 .account-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px clamp(18px,5vw,64px); border-bottom: 1px solid var(--ur-line); background: rgba(255,255,255,.94); box-shadow: 0 7px 24px rgba(25,65,63,.05); backdrop-filter: blur(14px); }
